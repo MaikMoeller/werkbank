@@ -4,7 +4,8 @@ import { parseArgs } from "node:util";
 import { readList } from "@firsttris/checks/checks/config.ts";
 import { konfigurationLaden } from "../konfiguration.ts";
 import { countLines } from "@firsttris/checks/checks/file-size.ts";
-import { abhaengigkeitHinweise, neueAbhaengigkeiten } from "./abhaengigkeiten.ts";
+import { abhaengigkeitHinweise, heiklePaketwechsel, neueAbhaengigkeiten } from "./abhaengigkeiten.ts";
+import { absatzHinweise } from "./absatzlaenge.ts";
 import { checksFunctions, functionLengthHints } from "./funktionslaenge.ts";
 import {
   checkBody,
@@ -101,7 +102,6 @@ const contentAt = (sha: string, file: string) => {
   }
 };
 // Wörter der geänderten Seiten unter docs/ vorher und nachher, für den Hinweis auf zu lange Seiten
-const wordsAt = (sha: string, file: string) => countWords(contentAt(sha, file) ?? "");
 // Eine umbenannte Datei zählt vorher unter ihrem alten Namen, sonst gälte sie als neu
 const renamedFrom: Record<string, string> = Object.fromEntries(
   git("diff", "--name-status", "-M", range)
@@ -110,9 +110,18 @@ const renamedFrom: Record<string, string> = Object.fromEntries(
     .filter(([status]) => status?.startsWith("R"))
     .map(([, from, to]) => [to, from]),
 );
-const docPages = files
-  .filter((file) => file.startsWith("docs/") && file.endsWith(".md"))
-  .map((file) => ({ file, before: wordsAt(mergeBase, renamedFrom[file] ?? file), after: wordsAt(pr.head.sha, file) }));
+const changedContent = (file: string) => ({
+  file,
+  before: contentAt(mergeBase, renamedFrom[file] ?? file),
+  after: contentAt(pr.head.sha, file),
+});
+const docChanges = files
+  .filter((file) => /^docs\/[^/]+\.md$/.test(file))
+  .flatMap((file) => {
+    const change = changedContent(file);
+    return change.after === null ? [] : [{ ...change, after: change.after }];
+  });
+const docPages = docChanges.map(({ file, before, after }) => ({ file, before: countWords(before ?? ""), after: countWords(after) }));
 
 // Code vorher und nachher, für den Hinweis auf neue oder gewachsene lange Funktionen
 const functionChanges = files
@@ -123,20 +132,22 @@ const functionChanges = files
   });
 
 // package.json vorher und nachher, für die Meldung neuer Abhängigkeiten
-const neuePakete = neueAbhaengigkeiten(
-  files
-    .filter((file) => /(^|\/)package\.json$/.test(file))
-    .map((file) => ({ file, before: contentAt(mergeBase, renamedFrom[file] ?? file), after: contentAt(pr.head.sha, file) })),
-);
+const manifests = files.filter((file) => /(^|\/)package\.json$/.test(file)).map(changedContent);
+const neuePakete = neueAbhaengigkeiten(manifests);
 
 const reports: Report[] = [
   ...(isBot(pr.user) || pr.title === null ? [] : [...checkTitle(pr.title), ...checkTitleIssues(pr.title, pr.body), ...checkBody(pr.body)]),
   ...hints(files, subjects, k),
   ...growthHints(grown, k),
   ...docPageHints(docPages, k),
+  ...absatzHinweise(docChanges, k.absatzWorte),
   ...functionLengthHints(functionChanges, k),
   ...reviewHint(pr, files),
-  ...heikelHint(files, k),
+  ...heikelHint(
+    files,
+    k,
+    manifests.flatMap((stand) => heiklePaketwechsel(stand, k)),
+  ),
   ...sicherheitHint(
     pr,
     files,

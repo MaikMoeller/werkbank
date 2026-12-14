@@ -15,16 +15,14 @@ const LAUFZEIT = ["dependencies", "optionalDependencies", "peerDependencies"] as
 export type NeueAbhaengigkeit = { file: string; name: string; feld: string };
 
 /** Pakete je Feld aus dem Inhalt einer package.json; leer, wenn es sie nicht gibt oder sie sich nicht lesen lässt */
-function felder(inhalt: string | null): Record<string, string[]> {
+function felder(inhalt: string | null): Partial<Record<(typeof FELDER)[number], Record<string, string>>> {
   if (inhalt === null) return {};
   try {
     const paket = JSON.parse(inhalt) as Record<string, Record<string, string> | undefined>;
     return Object.fromEntries(
       FELDER.map((feld) => [
         feld,
-        Object.entries(paket[feld] ?? {})
-          .filter(([, version]) => !String(version).startsWith("workspace:"))
-          .map(([name]) => name),
+        Object.fromEntries(Object.entries(paket[feld] ?? {}).filter(([, version]) => typeof version === "string" && !version.startsWith("workspace:"))),
       ]),
     );
   } catch {
@@ -37,12 +35,32 @@ export function neueAbhaengigkeiten(staende: { file: string; before: string | nu
     const vorher = felder(before);
     const nachher = felder(after);
     // Bekannt ist für devDependencies jedes Paket von vorher, für die Felder zur Laufzeit nur eins, das schon zur Laufzeit lief
-    const bekannt = (feld: string) => new Set((feld === "devDependencies" ? FELDER : LAUFZEIT).flatMap((f) => vorher[f] ?? []));
+    const bekannt = (feld: string) => new Set((feld === "devDependencies" ? FELDER : LAUFZEIT).flatMap((f) => Object.keys(vorher[f] ?? {})));
     return FELDER.flatMap((feld) => {
       const alt = bekannt(feld);
-      return (nachher[feld] ?? []).filter((name) => !alt.has(name)).map((name) => ({ file, name, feld }));
+      return Object.keys(nachher[feld] ?? {})
+        .filter((name) => !alt.has(name))
+        .map((name) => ({ file, name, feld }));
     });
   });
+}
+
+/** Neue oder geänderte Paketversionen, die das Projekt für genau diese Datei als heikel benannt hat. */
+export function heiklePaketwechsel(stand: { file: string; before: string | null; after: string | null }, k: Konfiguration): string[] {
+  const namen = k.heiklePakete[stand.file];
+  if (!namen?.length) return [];
+  const vorher = felder(stand.before);
+  const nachher = felder(stand.after);
+  return namen
+    .filter((name) =>
+      FELDER.some((feld) => {
+        const version = nachher[feld]?.[name];
+        if (version === undefined) return false;
+        const bisher = vorher[feld]?.[name];
+        return bisher === undefined ? !FELDER.some((alt) => vorher[alt]?.[name] === version) : bisher !== version;
+      }),
+    )
+    .map((name) => `${name} in ${stand.file}`);
 }
 
 const ABSCHNITT = "## Neue Abhängigkeiten";

@@ -7,10 +7,12 @@ export const HABEN = konfigurationLesen({
   uebernehmen: "https://haben.app/mitwirken.html#etwas-übernehmen",
   code: ["^(apps/(web|firmenportal)/src|packages/[^/]+/src)/.*\\.tsx?$"],
   heikel: [
-    "^packages/(core|elster|gobd-kern)/",
+    "^packages/(core|elster)/",
     "^apps/web/src/server/modules/(buchhaltung|umsatzsteuer|elster|jahreserklaerung|auswertungen|lohn|sv-meldungen|ausschuettung|finanzamt|koerperschaft)/",
     "^apps/web/drizzle/",
   ],
+  heiklePakete: { "apps/web/package.json": ["@speicherstadt/gobd-kern"] },
+  absatzWorte: 100,
   grosseDateien: ".checks/large-files.txt",
   duerfenWachsen: ["apps/web/src/server/db/schema.ts"],
 });

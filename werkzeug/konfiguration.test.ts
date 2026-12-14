@@ -23,6 +23,9 @@ describe("konfigurationLesen", () => {
     expect(() => konfigurationLesen({ sicherheit: null })).toThrow("sicherheit");
     expect(konfigurationLesen({}).sicherheit).toEqual([]);
     expect(konfigurationLesen({ sicherheit: ["^src/auth/"] }).sicherheit).toEqual(["^src/auth/"]);
+    expect(() => konfigurationLesen({ heiklePakete: ["paket"] })).toThrow("heiklePakete");
+    expect(() => konfigurationLesen({ heiklePakete: { "package.json": [true] } })).toThrow("heiklePakete");
+    expect(() => konfigurationLesen({ absatzWorte: -1 })).toThrow("absatzWorte");
     expect(() => konfigurationLesen({ board: { owner: "o" } })).toThrow("board");
     expect(() => konfigurationLesen({ anleitung: 3 })).toThrow("anleitung");
   });

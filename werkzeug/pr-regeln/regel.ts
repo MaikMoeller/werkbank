@@ -144,8 +144,8 @@ export function heikleDateien(files: string[], k: Konfiguration): string[] {
  * Hinweis, dass der Merge auf das OK des Maintainers wartet. Für alle Pull Requests, auch von Maintainern: Ein Agent,
  * der sie abarbeitet (prs-abarbeiten), soll es am Pull Request sehen und nicht aus der Prosa des Skills ableiten.
  */
-export function heikelHint(files: string[], k: Konfiguration): Report[] {
-  const heikel = heikleDateien(files, k);
+export function heikelHint(files: string[], k: Konfiguration, pakete: string[] = []): Report[] {
+  const heikel = [...heikleDateien(files, k), ...pakete];
   if (heikel.length === 0) return [];
   const beispiele = heikel.slice(0, 3).join(", ") + (heikel.length > 3 ? ` und ${heikel.length - 3} weitere` : "");
   return [

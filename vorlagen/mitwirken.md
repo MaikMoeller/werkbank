@@ -65,7 +65,8 @@ Der Workflow „PR-Regeln“ aus der Werkbank prüft jeden Pull Request, auch En
 | Skills: Beschreibung höchstens 320 Zeichen, Hauptteil höchstens 1.500 Wörter, jede Datei unter `references/` genannt; `AGENTS.md` nennt jeden Skill | Fehler |
 | Code ohne Änderung in `docs/`, `fix`-Commit ohne Test | Hinweis |
 | Funktion über der Grenze neu oder gewachsen, alte große Datei wächst deutlich, Doku-Seite zu lang | Hinweis |
-| Fachlich heikle Pfade (`heikel`): Merge erst nach „OK“ des Maintainers | Hinweis |
+| Neue oder geänderte Absätze und Listenpunkte in `docs/*.md` über der Wortgrenze (`absatzWorte`, ab Werk aus) | Hinweis |
+| Fachlich heikle Pfade (`heikel`) oder neue bzw. geänderte Versionen benannter Pakete (`heiklePakete`, Paketnamen je `package.json`): Merge erst nach „OK“ des Maintainers | Hinweis |
 | Sicherheitsrelevante Pfade (`sicherheit`), Workflows, Container, neue Pakete: Sicherheitsprüfung parallel zum Review | Hinweis |
 | Pull Request von außen: Selbstprüfung und unabhängiges Review mitbringen | Hinweis |
 | Projekt: <eigene Prüfungen in der CI> | |
@@ -122,7 +123,7 @@ Für Markdown gibt es keinen roten Test: Ein Befund braucht ein Zitat und den Be
 | Änderung | Gemergt wird |
 | --- | --- |
 | Alles nach Review bei grüner CI | per Squash vom Maintainer oder, mit dessen Zustimmung, von einem Collaborator |
-| Fachlich heikel (`heikel` in `.github/werkbank.json`) | erst nach einem „OK“ des Maintainers auf eine kurze Zusammenfassung mit Quelle |
+| Fachlich heikel (`heikel` und `heiklePakete` in `.github/werkbank.json`) | erst nach einem „OK“ des Maintainers auf eine kurze Zusammenfassung mit Quelle |
 | Ohne Issue, grundsätzliche Entscheidung, Ablehnen | entscheidet der Maintainer zuerst |
 | Release | nur nach ausdrücklichem „OK“ des Maintainers (Skill `release`) |
 | Ein Check ist auf dem Pull Request und auf `main` genauso rot (derselbe Job, derselbe Fehler) | trotzdem, wenn der Pull Request die Stelle nicht berührt und nicht fachlich heikel ist; der Merge-Kommentar verlinkt den roten Lauf auf `main` |

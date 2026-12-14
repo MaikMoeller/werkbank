@@ -30,6 +30,10 @@ export type Konfiguration = {
    * ohne solche. Fachlich heikle Pfade (`heikel`) sind nicht von selbst sicherheitsrelevant.
    */
   sicherheit: string[];
+  /** Paketnamen je package.json, deren neue Version das OK des Maintainers braucht */
+  heiklePakete: Record<string, string[]>;
+  /** Wortgrenze für neue oder geänderte Absätze unter docs/; 0 schaltet den Hinweis aus */
+  absatzWorte: number;
   /** Alte große Dateien (checks file-size); null ohne die Liste */
   grosseDateien: string | null;
   /** Dateien, die wachsen dürfen, ohne Hinweis */
@@ -50,6 +54,8 @@ export const STANDARD: Konfiguration = {
   funktionMax: 80,
   erzeugt: ["routeTree\\.gen\\.ts$"],
   heikel: [],
+  heiklePakete: {},
+  absatzWorte: 0,
   sicherheit: [],
   grosseDateien: null,
   duerfenWachsen: [],
@@ -57,7 +63,7 @@ export const STANDARD: Konfiguration = {
   erzeugteSkills: [],
 };
 
-const ZAHLEN = ["funktionMax", "dokuWorte"] as const;
+const ZAHLEN = ["funktionMax", "dokuWorte", "absatzWorte"] as const;
 const LISTEN = ["code", "funktionen", "erzeugt", "heikel", "sicherheit", "duerfenWachsen", "erzeugteSkills"] as const;
 const TEXTE = ["konventionen"] as const;
 const TEXTE_ODER_NULL = ["anleitung", "uebernehmen", "grosseDateien"] as const;
@@ -77,6 +83,18 @@ export function konfigurationLesen(daten: unknown): Konfiguration {
     const liste = roh[feld];
     if (!Array.isArray(liste) || !liste.every((eintrag) => typeof eintrag === "string")) throw fehler(feld, "Liste von Texten");
     for (const muster of liste) new RegExp(muster); // wirft bei einem kaputten Ausdruck
+  }
+  if (typeof roh.absatzWorte === "number" && roh.absatzWorte < 0) throw fehler("absatzWorte", "nichtnegativer Wert");
+  if ("heiklePakete" in roh) {
+    const pakete = roh.heiklePakete;
+    if (
+      !pakete ||
+      typeof pakete !== "object" ||
+      Array.isArray(pakete) ||
+      !Object.values(pakete).every((namen) => Array.isArray(namen) && namen.every((name) => typeof name === "string"))
+    ) {
+      throw fehler("heiklePakete", "Objekt mit Paketnamen je Datei");
+    }
   }
   if ("board" in roh && roh.board !== null) {
     const { owner, nummer } = (roh.board ?? {}) as Record<string, unknown>;

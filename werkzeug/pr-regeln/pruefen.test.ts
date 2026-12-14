@@ -2,6 +2,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { HABEN } from "../testkonfiguration.ts";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 /* Lokaler Aufruf von pruefen.ts vor dem Push (Skill `beitrag`), in einem eigenen kleinen Repository mit .github/werkbank.json */
@@ -26,7 +27,7 @@ beforeAll(() => {
   git("config", "user.email", "test@example.invalid");
   git("config", "user.name", "Test");
   datei(".checks/large-files.txt", "");
-  datei(".github/werkbank.json", JSON.stringify({ grosseDateien: ".checks/large-files.txt" }));
+  datei(".github/werkbank.json", JSON.stringify(HABEN));
   git("add", ".");
   git("commit", "-qm", "Basis");
   git("checkout", "-qb", "thema");
@@ -66,7 +67,8 @@ describe("pruefen.ts lokal", () => {
 });
 
 describe("pruefen.ts: lange Seiten der Doku", () => {
-  const woerter = (n: number) => `${"wort ".repeat(n)}\n`;
+  // Absätze zu zehn Wörtern, damit nur die Länge der Seite zählt, nicht der Hinweis auf lange Absätze
+  const woerter = (n: number) => `${Array.from({ length: Math.ceil(n / 10) }, (_, i) => "wort ".repeat(Math.min(10, n - i * 10))).join("\n\n")}\n`;
 
   beforeAll(() => {
     git("checkout", "-q", "main");
@@ -114,6 +116,32 @@ describe("pruefen.ts: mehrere umbenannte Seiten", () => {
     git("commit", "-qm", "Doku: mehrere");
     const { ausgabe } = pruefen("--basis", "main");
     expect(ausgabe).not.toMatch(/docs\/(ohne-leer|einsb|zweib)\.md hat/);
+  });
+});
+
+describe("pruefen.ts: optionale Projektregeln", () => {
+  it("meldet den langen Absatz und die geänderte Version nur für das konfigurierte Paket", () => {
+    git("checkout", "-q", "main");
+    const file = "apps/web/package.json";
+    const manifest = (version: string) => JSON.stringify({ dependencies: { "@speicherstadt/gobd-kern": version, zod: version } });
+    datei(file, manifest("1.0"));
+    git("add", ".");
+    git("commit", "-qm", "Paketbestand");
+    git("checkout", "-qb", "projektregeln");
+    datei(file, manifest("1.1"));
+    datei("docs/text.md", "wort ".repeat(101));
+    git("add", ".");
+    git("commit", "-qm", "Doku und Paketversion");
+    const lauf = pruefen("--basis", "main");
+    expect(lauf.code).toBe(0);
+    expect(lauf.ausgabe).toContain("docs/text.md: Absatz mit 101 Wörtern");
+    expect(lauf.ausgabe).toContain("Fachlich heikel (@speicherstadt/gobd-kern in apps/web/package.json)");
+    expect(lauf.ausgabe).not.toContain("zod");
+    datei(".github/werkbank.json", "{}");
+    const standard = pruefen("--basis", "main");
+    expect(standard.code).toBe(0);
+    expect(standard.ausgabe).not.toMatch(/Absatz mit|Fachlich heikel/);
+    datei(".github/werkbank.json", JSON.stringify(HABEN));
   });
 });
 

@@ -262,7 +262,6 @@ describe("heikelHint", () => {
     for (const file of [
       "packages/core/src/ust.ts",
       "packages/elster/src/xml.ts",
-      "packages/gobd-kern/src/kette.ts",
       "apps/web/src/server/modules/umsatzsteuer/voranmeldung.ts",
       "apps/web/src/server/modules/lohn/abrechnung.test.ts",
       "apps/web/src/server/modules/koerperschaft/koerperschaft.ts",

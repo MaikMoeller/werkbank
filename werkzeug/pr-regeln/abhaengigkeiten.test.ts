@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { HABEN } from "../testkonfiguration.ts";
-import { abhaengigkeitHinweise, neueAbhaengigkeiten } from "./abhaengigkeiten.ts";
+import { abhaengigkeitHinweise, heiklePaketwechsel, neueAbhaengigkeiten } from "./abhaengigkeiten.ts";
 
 const paket = (felder: Record<string, Record<string, string>>) => JSON.stringify({ name: "x", ...felder });
 
@@ -51,6 +51,24 @@ describe("neueAbhaengigkeiten", () => {
   it("übersteht eine gelöschte oder kaputte package.json", () => {
     expect(neueAbhaengigkeiten([{ file: "a/package.json", before: paket({ dependencies: { zod: "^4" } }), after: null }])).toEqual([]);
     expect(neueAbhaengigkeiten([{ file: "a/package.json", before: null, after: "{ kaputt" }])).toEqual([]);
+  });
+});
+
+describe("heiklePaketwechsel", () => {
+  const name = "@speicherstadt/gobd-kern";
+  const file = "apps/web/package.json";
+  const before = paket({ optionalDependencies: { [name]: "1.0" } });
+
+  it("meldet eine neue Version und die Aufnahme in das konfigurierte Manifest", () => {
+    const after = paket({ dependencies: { [name]: "2.0" } });
+    for (const bestand of [before, null]) {
+      expect(heiklePaketwechsel({ file, before: bestand, after }, HABEN)).toEqual([`${name} in ${file}`]);
+    }
+    expect(heiklePaketwechsel({ file: "package.json", before, after }, HABEN)).toEqual([]);
+  });
+
+  it("schweigt bei einem Wechsel des Feldes mit derselben Version", () => {
+    expect(heiklePaketwechsel({ file, before, after: paket({ dependencies: { [name]: "1.0" } }) }, HABEN)).toEqual([]);
   });
 });
 
