@@ -22,7 +22,8 @@ if (!tag || !istFertigeVersion(tag)) {
   process.exit(0);
 }
 
-const git = (...args: string[]) => execFileSync("git", args, { encoding: "utf8" });
+// Ohne `maxBuffer` bricht execFileSync bei 1 MB ab; die Nachrichten vieler Squash-Commits sind zusammen größer
+const git = (...args: string[]) => execFileSync("git", args, { encoding: "utf8", maxBuffer: Number.POSITIVE_INFINITY });
 const tags = git("tag", "--list", "v*").split("\n").filter(Boolean);
 // Ohne die Releases bliebe ein gescheitertes dazwischen unbemerkt, und seine Issues blieben für immer offen. Darum
 // bricht der Lauf ab, bevor er etwas schließt, und lässt sich neu starten. `--probe` ändert nichts und läuft weiter.
