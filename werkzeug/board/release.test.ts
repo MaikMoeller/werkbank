@@ -24,6 +24,8 @@ type Github = { offen: number[]; prs?: Record<number, string | Pr | "nicht lesba
 const release = (tag_name: string, teil: Partial<Release> = {}): Release => ({ tag_name, draft: false, prerelease: false, ...teil });
 
 const GIBT_ES_NICHT = 999;
+const GELOESCHT = 998;
+const GESPERRT = 997;
 const alsPr = (pr: string | Pr): Pr => (typeof pr === "string" ? { body: pr } : pr);
 
 function nachgebautesGithub({ offen, prs = {}, releases = [[]] }: Github) {
@@ -40,13 +42,18 @@ function nachgebautesGithub({ offen, prs = {}, releases = [[]] }: Github) {
       return antwort(releases[seite - 1] ?? [], seite < releases.length ? { link } : {});
     }
     if (was === "POST /graphql") {
-      const { number } = JSON.parse(String(init.body)).variables;
-      const { body, merged_at = GEMERGT, bearbeitungen = [] } = alsPr(prs[number]);
-      return antwort({ data: { repository: { pullRequest: { body, mergedAt: merged_at, userContentEdits: { nodes: bearbeitungen } } } } });
+      const { query, variables } = JSON.parse(String(init.body));
+      const { body, merged_at = GEMERGT, bearbeitungen = [] } = alsPr(prs[variables.number]);
+      // GitHub hebt die erste Fassung und die 99 neuesten auf; GraphQL gibt davon höchstens so viele, wie die Abfrage nennt
+      const verlauf = bearbeitungen.length <= 100 ? bearbeitungen : [...bearbeitungen.slice(0, 99), ...bearbeitungen.slice(-1)];
+      const [, seite, anzahl] = /userContentEdits\((first|last): (\d+)\)/.exec(query) ?? [];
+      const nodes = seite === "last" ? verlauf.slice(-Number(anzahl)) : verlauf.slice(0, Number(anzahl));
+      return antwort({ data: { repository: { pullRequest: { body, mergedAt: merged_at, userContentEdits: { nodes } } } } });
     }
     const nummer = Number(/^\/repos\/o\/r\/issues\/(\d+)(?:\/comments)?$/.exec(url.pathname)?.[1]);
     if (was === `GET /repos/o/r/issues/${nummer}`) {
       if (nummer === GIBT_ES_NICHT) return new Response("Not Found", { status: 404 });
+      if (nummer === GELOESCHT) return new Response("This issue was deleted", { status: 410 });
       if (prs[nummer] === "nicht lesbar") return new Response("Server Error", { status: 502 });
       if (nummer in prs) {
         const { body, merged_at = GEMERGT } = alsPr(prs[nummer]);
@@ -54,7 +61,7 @@ function nachgebautesGithub({ offen, prs = {}, releases = [[]] }: Github) {
       }
       return antwort({ state: offen.includes(nummer) ? "open" : "closed", body: "Umgesetzt #99" });
     }
-    if (was === `POST /repos/o/r/issues/${nummer}/comments`) return antwort({ id: 1 });
+    if (was === `POST /repos/o/r/issues/${nummer}/comments`) return nummer === GESPERRT ? new Response("Forbidden", { status: 403 }) : antwort({ id: 1 });
     if (was === `PATCH /repos/o/r/issues/${nummer}`) {
       geschlossen.push(nummer);
       return antwort({});
@@ -198,6 +205,73 @@ describe("release.ts", () => {
     expect(geschlossen).toEqual([3]);
   });
 
+  it("nimmt keine ältere Fassung, wenn die vom Merge aus dem Verlauf verdrängt oder gelöscht ist, und wird rot", async () => {
+    // Eröffnet mit „Umgesetzt #1“, vor dem Merge entfernt. Danach verdrängen 99 Bearbeitungen die Fassung vom Merge
+    verlauf("Start", "v0.2.0", "Doku: Tippfehler (#300)\n\nEin Fehler.", "Doku: Komma (#301)\n\nEin Komma.", "Export: PDF (#138)\n\nUmgesetzt #6", "v0.3.0");
+    const eroeffnet = { editedAt: "2026-12-10T10:00:00Z", diff: "Umgesetzt #1" };
+    const danach = Array.from({ length: 99 }, () => ({ editedAt: NACHHER, diff: "Umgesetzt #2" }));
+    const prs = {
+      138: "Umgesetzt #6",
+      300: { body: "Umgesetzt #2", bearbeitungen: [...danach, { editedAt: VORHER, diff: "Ein Fehler." }, eroeffnet] },
+      301: { body: "Umgesetzt #2", bearbeitungen: [{ editedAt: NACHHER, diff: "Umgesetzt #2" }, { editedAt: VORHER, diff: null }, eroeffnet] },
+    };
+    const { geschlossen, ende } = await lauf({ offen: [1, 2, 6], prs }, "v0.3.0");
+    await ende;
+    expect(geschlossen).toEqual([6]);
+    expect(process.exitCode).toBe(1);
+    expect(ausgabe()).toContain("#300: Beschreibung nicht lesbar");
+    expect(ausgabe()).toContain("#301: Beschreibung nicht lesbar");
+  });
+
+  it("findet die Fassung vom Merge auch hinter vielen späteren Bearbeitungen", async () => {
+    verlauf("Start", "v0.2.0", "Repo: Ordner ignorieren (#301)\n\nEin Ordner.", "v0.3.0");
+    const danach = Array.from({ length: 98 }, () => ({ editedAt: NACHHER, diff: "Ein Ordner." }));
+    const davor = [
+      { editedAt: VORHER, diff: "Umgesetzt #7" },
+      { editedAt: "2026-12-10T10:00:00Z", diff: "Umgesetzt #8" },
+    ];
+    const { geschlossen, ende } = await lauf({ offen: [7, 8], prs: { 301: { body: "Ein Ordner.", bearbeitungen: [...danach, ...davor] } } }, "v0.3.0");
+    await ende;
+    expect(geschlossen).toEqual([7]);
+  });
+
+  it("wählt die Fassung je Commit, auch wenn zwei Commits dieselbe Nummer tragen", async () => {
+    verlauf(
+      "Start",
+      "v0.2.0",
+      "Doku: Anleitung (#300)\n\nRefs #5",
+      "Doku: Nachtrag (#300)\n\nZwei Tippfehler.",
+      "Belege: Mails (#302)\n\nErster Teil.",
+      "Belege: Mails, Nachtrag (#302)\n\nRefs #6",
+      "v0.3.0",
+    );
+    const pr = (heute: string, beimMerge: string) => ({
+      body: heute,
+      bearbeitungen: [
+        { editedAt: NACHHER, diff: heute },
+        { editedAt: VORHER, diff: beimMerge },
+      ],
+    });
+    const prs = { 300: pr("Refs #5\n\nUmgesetzt #1", "Refs #5"), 302: pr("Umgesetzt #6", "Refs #6") };
+    const { geschlossen, ende } = await lauf({ offen: [1, 5, 6], prs }, "v0.3.0");
+    await ende;
+    expect(geschlossen).toEqual([6]);
+  });
+
+  it("schließt die übrigen Issues, wenn eines nicht existiert, und wird nur rot, wenn ein neuer Lauf helfen kann", async () => {
+    // git log nennt den neuesten Commit zuerst: Das fehlende Issue kommt vor #6 an die Reihe
+    verlauf("Start", "v0.2.0", "Export: PDF (#199)\n\nUmgesetzt #6", "Repo: Ordner (#200)\n\nEin Ordner.", "v0.3.0");
+    const prs = { 199: "Umgesetzt #6", 200: `Umgesetzt #${GIBT_ES_NICHT}, #${GELOESCHT}` };
+    const erster = await lauf({ offen: [6], prs }, "v0.3.0");
+    await erster.ende;
+    expect(erster.geschlossen).toEqual([6]);
+    expect(process.exitCode).toBe(0);
+    const zweiter = await lauf({ offen: [6, GESPERRT], prs: { ...prs, 200: `Umgesetzt #${GESPERRT}` } }, "v0.3.0");
+    await zweiter.ende;
+    expect(zweiter.geschlossen).toEqual([6]);
+    expect(process.exitCode).toBe(1);
+  });
+
   it("zählt ein nach dem Merge aus Refs gemachtes Umgesetzt weiter", async () => {
     verlauf("Start", "v0.2.0", "Belege: Mails (#302)\n\nRefs #5", "v0.3.0");
     const pr = {
@@ -232,7 +306,7 @@ describe("release.ts", () => {
 
   it("bleibt grün, wenn es die Nummer im Repository nicht gibt oder nur die Probe läuft", async () => {
     // Nummer aus einem anderen Repository, etwa nach dem Übernehmen seiner Commits: Ein neuer Lauf änderte nichts
-    verlauf("Start", "v0.2.0", `Export: PDF (#${GIBT_ES_NICHT})`, "v0.3.0");
+    verlauf("Start", "v0.2.0", `Export: PDF (#${GIBT_ES_NICHT})`, `Export: CSV (#${GELOESCHT})`, "v0.3.0");
     await (await lauf({ offen: [] }, "v0.3.0")).ende;
     expect(process.exitCode).toBe(0);
     verlauf("Repo: Ordner (#137)", "v0.4.0");

@@ -199,7 +199,11 @@ describe("Release", () => {
   it("nimmt Umgesetzt aus der Beschreibung, wenn der Commit gar kein Issue nennt", () => {
     // wie abgeholt#137: Squash-Commit ohne die Beschreibung, #128 steht nur im Titel
     const commits = ["Repo: Playwright-Mitschnitte ignorieren (#128) (#137)\n\nDer Ordner wird nicht mehr committet."];
-    expect(zuSchliessen(commits, new Map([[137, "Umgesetzt #128\n\nRefs #131"]]))).toEqual(new Map([[128, [137]]]));
+    const beimMerge = new Map([[137, "Umgesetzt #128\n\nRefs #131"]]);
+    expect(zuSchliessen(commits, new Map(), beimMerge)).toEqual(new Map([[128, [137]]]));
+    // Was erst danach in die Beschreibung kam, zählt nicht
+    expect(zuSchliessen(commits, new Map([[137, "Umgesetzt #128, #1"]]), beimMerge)).toEqual(new Map([[128, [137]]]));
+    expect(zuSchliessen(commits, new Map([[137, "Umgesetzt #1"]]))).toEqual(new Map());
   });
 
   it("schließt kein später ergänztes Issue, wenn der Commit schon eines mit Umgesetzt nennt", () => {
