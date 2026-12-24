@@ -6,15 +6,25 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Release } from "./regel.ts";
 
 /*
- * release.ts gegen ein echtes Git-Repository im Temp-Ordner und ein nachgebautes GitHub: offene Issues, die heutigen
- * Beschreibungen der Pull Requests und die Releases in Seiten, die nächste steht im Header `Link`.
+ * release.ts gegen ein echtes Git-Repository im Temp-Ordner und ein nachgebautes GitHub: offene Issues, die Pull
+ * Requests mit ihren Beschreibungen und die Releases in Seiten, die nächste steht im Header `Link`.
  */
 
 const API = "https://api.github.com";
 
-type Github = { offen: number[]; prs?: Record<number, string>; releases?: Release[][] | "nicht lesbar" };
+const GEMERGT = "2026-12-10T12:00:00Z";
+const VORHER = "2026-12-10T11:00:00Z";
+const NACHHER = "2026-12-11T09:00:00Z";
+
+/** Bearbeitungen wie GraphQL sie nennt: die neueste zuerst, `diff` ist der ganze Text dieser Fassung */
+type Bearbeitung = { editedAt: string; diff: string | null };
+type Pr = { body: string; merged_at?: string | null; bearbeitungen?: Bearbeitung[] };
+type Github = { offen: number[]; prs?: Record<number, string | Pr | "nicht lesbar">; releases?: Release[][] | "nicht lesbar" };
 
 const release = (tag_name: string, teil: Partial<Release> = {}): Release => ({ tag_name, draft: false, prerelease: false, ...teil });
+
+const GIBT_ES_NICHT = 999;
+const alsPr = (pr: string | Pr): Pr => (typeof pr === "string" ? { body: pr } : pr);
 
 function nachgebautesGithub({ offen, prs = {}, releases = [[]] }: Github) {
   const geschlossen: number[] = [];
@@ -29,9 +39,19 @@ function nachgebautesGithub({ offen, prs = {}, releases = [[]] }: Github) {
       const link = `<${API}/repos/o/r/releases?per_page=100&page=${seite + 1}>; rel="next"`;
       return antwort(releases[seite - 1] ?? [], seite < releases.length ? { link } : {});
     }
+    if (was === "POST /graphql") {
+      const { number } = JSON.parse(String(init.body)).variables;
+      const { body, merged_at = GEMERGT, bearbeitungen = [] } = alsPr(prs[number]);
+      return antwort({ data: { repository: { pullRequest: { body, mergedAt: merged_at, userContentEdits: { nodes: bearbeitungen } } } } });
+    }
     const nummer = Number(/^\/repos\/o\/r\/issues\/(\d+)(?:\/comments)?$/.exec(url.pathname)?.[1]);
     if (was === `GET /repos/o/r/issues/${nummer}`) {
-      if (nummer in prs) return antwort({ state: "closed", body: prs[nummer], pull_request: {} });
+      if (nummer === GIBT_ES_NICHT) return new Response("Not Found", { status: 404 });
+      if (prs[nummer] === "nicht lesbar") return new Response("Server Error", { status: 502 });
+      if (nummer in prs) {
+        const { body, merged_at = GEMERGT } = alsPr(prs[nummer]);
+        return antwort({ state: "closed", body, pull_request: { merged_at } });
+      }
       return antwort({ state: offen.includes(nummer) ? "open" : "closed", body: "Umgesetzt #99" });
     }
     if (was === `POST /repos/o/r/issues/${nummer}/comments`) return antwort({ id: 1 });
@@ -67,6 +87,7 @@ describe("release.ts", () => {
 
   afterEach(() => {
     process.argv = argv;
+    process.exitCode = 0;
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
     vi.restoreAllMocks();
@@ -152,6 +173,71 @@ describe("release.ts", () => {
     const { geschlossen, ende } = await lauf({ offen: [128], prs: { 137: "Der Ordner steht in der .gitignore.\n\nUmgesetzt #128" } }, "v0.3.0");
     await ende;
     expect(geschlossen).toEqual([128]);
+  });
+
+  it("nimmt ohne Verweis im Commit die Beschreibung vom Merge, nicht was danach dazukam", async () => {
+    // Beschreiben darf auch, wer kein Schreibrecht hat, und nach dem Merge prüft es niemand mehr
+    verlauf("Start", "v0.2.0", "Doku: Tippfehler (#300)\n\nZwei Tippfehler.", "Repo: Ordner ignorieren (#301)\n\nEin Ordner.", "v0.3.0");
+    const spaeter = {
+      body: "Zwei Tippfehler.\n\nUmgesetzt #1, #2",
+      bearbeitungen: [
+        { editedAt: NACHHER, diff: "Zwei Tippfehler.\n\nUmgesetzt #1, #2" },
+        { editedAt: VORHER, diff: "Zwei Tippfehler." },
+      ],
+    };
+    const vorher = {
+      body: "Ein Ordner.",
+      bearbeitungen: [
+        { editedAt: NACHHER, diff: "Ein Ordner." },
+        { editedAt: GEMERGT, diff: "Ein Ordner.\n\nUmgesetzt #3" },
+        { editedAt: VORHER, diff: "Ein Ordner.\n\nUmgesetzt #4" },
+      ],
+    };
+    const { geschlossen, ende } = await lauf({ offen: [1, 2, 3, 4], prs: { 300: spaeter, 301: vorher } }, "v0.3.0");
+    await ende;
+    expect(geschlossen).toEqual([3]);
+  });
+
+  it("zählt ein nach dem Merge aus Refs gemachtes Umgesetzt weiter", async () => {
+    verlauf("Start", "v0.2.0", "Belege: Mails (#302)\n\nRefs #5", "v0.3.0");
+    const pr = {
+      body: "Umgesetzt #5",
+      bearbeitungen: [
+        { editedAt: NACHHER, diff: "Umgesetzt #5" },
+        { editedAt: VORHER, diff: "Refs #5" },
+      ],
+    };
+    const { geschlossen, ende } = await lauf({ offen: [5], prs: { 302: pr } }, "v0.3.0");
+    await ende;
+    expect(geschlossen).toEqual([5]);
+  });
+
+  it("nimmt keine Beschreibung von einem Pull Request, der nie gemergt wurde", async () => {
+    verlauf("Start", "v0.2.0", "Export: neu gebaut statt (#50)", "Export: Rest von (#51)\n\nRefs #2", "v0.3.0");
+    const prs = { 50: { body: "Umgesetzt #1", merged_at: null }, 51: { body: "Umgesetzt #2", merged_at: null } };
+    const { geschlossen, ende } = await lauf({ offen: [1, 2], prs }, "v0.3.0");
+    await ende;
+    expect(geschlossen).toEqual([]);
+  });
+
+  it("wird rot, wenn eine Beschreibung nicht lesbar ist, und schließt die übrigen Issues", async () => {
+    verlauf("Start", "v0.2.0", "Repo: Ordner (#128) (#137)", "Export: PDF (#138)\n\nUmgesetzt #6", "v0.3.0");
+    const github: Github = { offen: [6, 128], prs: { 137: "nicht lesbar", 138: "Umgesetzt #6" } };
+    const { geschlossen, ende } = await lauf(github, "v0.3.0");
+    await ende;
+    expect(geschlossen).toEqual([6]);
+    expect(process.exitCode).toBe(1);
+    expect(ausgabe()).toContain("#137: Beschreibung nicht lesbar");
+  });
+
+  it("bleibt grün, wenn es die Nummer im Repository nicht gibt oder nur die Probe läuft", async () => {
+    // Nummer aus einem anderen Repository, etwa nach dem Übernehmen seiner Commits: Ein neuer Lauf änderte nichts
+    verlauf("Start", "v0.2.0", `Export: PDF (#${GIBT_ES_NICHT})`, "v0.3.0");
+    await (await lauf({ offen: [] }, "v0.3.0")).ende;
+    expect(process.exitCode).toBe(0);
+    verlauf("Repo: Ordner (#137)", "v0.4.0");
+    await (await lauf({ offen: [], prs: { 137: "nicht lesbar" } }, "v0.4.0", "--probe")).ende;
+    expect(process.exitCode).toBe(0);
   });
 
   it("nimmt keine Beschreibung von einem Issue, dessen Nummer am Ende des Titels steht", async () => {
