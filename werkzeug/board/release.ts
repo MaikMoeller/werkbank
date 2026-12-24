@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { issueLesen, kommentieren, releasesLesen, schliessen } from "./github.ts";
-import { istFertigeVersion, kommentar, prNummer, type Release, releaseEnde, vorigeFertigeVersion, zuSchliessen } from "./regel.ts";
+import { beschreibungBeimMerge, issueLesen, kommentieren, releasesLesen, schliessen } from "./github.ts";
+import { istFertigeVersion, kommentar, ohneVerweis, prNummer, type Release, releaseEnde, vorigeFertigeVersion, zuSchliessen } from "./regel.ts";
 
 /*
  * Schließt beim Release einer fertigen Version alle Issues, die seit der vorigen veröffentlichten fertigen Version
@@ -45,16 +45,20 @@ const ende = releaseEnde(tag, tags, probe, refs);
 const commits = git("log", "--format=%B%x00", `${vorher}..${ende}`)
   .split("\0")
   .map((nachricht) => nachricht.trim());
-// Heutige Beschreibung der Pull Requests: Nicht jedes `Umgesetzt` steht im Commit (zuSchliessen). Scheitert das
-// Lesen, zählt nur der Commit. Endet der Titel auf die Nummer eines Issues statt eines Pull Requests, zählt dessen Text nicht.
+// Beschreibung der Pull Requests: Nicht jedes `Umgesetzt` steht im Commit (zuSchliessen, dort auch, welche Fassung
+// gilt). Nur ein gemergter zählt: Die Nummer am Ende des Titels kann auch ein Issue oder ein fremder Pull Request sein.
+// Scheitert das Lesen, schließt der Lauf die übrigen Issues und endet rot, damit ihn jemand neu startet; das nächste
+// Release sieht diesen Commit nicht mehr. Bei 404 gibt es die Nummer hier nicht, ein neuer Lauf änderte nichts.
 const beschreibungen = new Map<number, string>();
 for (const nachricht of commits) {
   const pr = prNummer(nachricht);
   if (pr === null) continue;
   try {
     const gelesen = await issueLesen(token, repo, pr);
-    if (gelesen.pull_request) beschreibungen.set(pr, gelesen.body ?? "");
+    if (!gelesen.pull_request?.merged_at) continue;
+    beschreibungen.set(pr, ohneVerweis(nachricht) ? await beschreibungBeimMerge(token, repo, pr) : (gelesen.body ?? ""));
   } catch (fehler) {
+    if (!probe && !(fehler instanceof Error && fehler.cause === 404)) process.exitCode = 1;
     console.log(`#${pr}: Beschreibung nicht lesbar, es zählt nur der Commit (${fehler instanceof Error ? fehler.message : fehler})`);
   }
 }

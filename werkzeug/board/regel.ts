@@ -121,24 +121,31 @@ export function prNummer(nachricht: string): number | null {
   return pr ? Number(pr) : null;
 }
 
+/** Nennt der Commit gar kein Issue mit `Refs` oder `Umgesetzt`? */
+export function ohneVerweis(nachricht: string): boolean {
+  const { refs, umgesetzt } = verweise(nachricht);
+  return refs.length === 0 && umgesetzt.length === 0;
+}
+
 /**
  * Issues, die ein Release schließt, mit den Pull Requests, die sie umgesetzt haben. Die Nachricht eines
- * Squash-Commits auf main ist die PR-Beschreibung, ihre erste Zeile endet mit „(#PR)“.
+ * Squash-Commits auf main ist in der Regel die PR-Beschreibung, ihre erste Zeile endet mit „(#PR)“.
  *
- * `beschreibungen` sind die heutigen Beschreibungen dieser Pull Requests. Ihr `Umgesetzt #…` zählt in zwei Fällen:
- * - Der Commit nennt das Issue mit `Refs`: Wer es erst nach dem Merge zu `Umgesetzt` macht, ändert den Commit nicht mehr.
- * - Der Commit nennt gar kein Issue mit `Refs` oder `Umgesetzt`: Dann kam die Beschreibung beim Squash nicht in den
- *   Commit. Ob das Issue schon beim Merge darin stand, ist hier nicht zu erkennen; auch ein später ergänztes zählt.
- * Nennt der Commit andere Issues, schließt ein später ergänztes nichts.
+ * `beschreibungen` sind die Beschreibungen dieser Pull Requests. Ihr `Umgesetzt #…` zählt in zwei Fällen:
+ * - Der Commit nennt das Issue mit `Refs`. Hier gilt die heutige Beschreibung: Wer `Refs` erst nach dem Merge zu
+ *   `Umgesetzt` macht, ändert den Commit nicht mehr.
+ * - Der Commit nennt gar kein Issue (`ohneVerweis`), die Beschreibung kam beim Squash also nicht hinein. Hier gilt ihre
+ *   Fassung beim Merge, sonst könnte ihr Autor auch ohne Schreibrecht danach beliebige Issues schließen lassen.
+ * Ein erst nach dem Merge ergänztes Issue schließt so in keinem Fall etwas.
  */
 export function zuSchliessen(commits: string[], beschreibungen: ReadonlyMap<number, string> = new Map()): Map<number, number[]> {
   const ergebnis = new Map<number, number[]>();
   for (const nachricht of commits) {
     const pr = prNummer(nachricht);
     const imCommit = verweise(nachricht);
-    const ohneVerweis = imCommit.refs.length === 0 && imCommit.umgesetzt.length === 0;
-    const heute = pr === null ? [] : verweise(beschreibungen.get(pr) ?? "").umgesetzt.filter((issue) => ohneVerweis || imCommit.refs.includes(issue));
-    for (const issue of new Set([...imCommit.umgesetzt, ...heute])) {
+    const alle = ohneVerweis(nachricht);
+    const ausPr = pr === null ? [] : verweise(beschreibungen.get(pr) ?? "").umgesetzt.filter((issue) => alle || imCommit.refs.includes(issue));
+    for (const issue of new Set([...imCommit.umgesetzt, ...ausPr])) {
       const prs = ergebnis.get(issue) ?? [];
       if (pr !== null && !prs.includes(pr)) prs.push(pr);
       ergebnis.set(issue, prs);

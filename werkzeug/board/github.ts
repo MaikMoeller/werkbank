@@ -17,7 +17,9 @@ async function holen(token: string, url: string, init: RequestInit = {}): Promis
       "user-agent": "werkbank-board",
     },
   });
-  if (!antwort.ok) throw new Error(`GitHub ${init.method ?? "GET"} ${url.slice(API.length)}: ${antwort.status} ${await antwort.text()}`);
+  if (!antwort.ok) {
+    throw new Error(`GitHub ${init.method ?? "GET"} ${url.slice(API.length)}: ${antwort.status} ${await antwort.text()}`, { cause: antwort.status });
+  }
   return antwort;
 }
 
@@ -139,7 +141,28 @@ export async function statusLesen(token: string, itemId: string): Promise<string
 
 /** REST für Issues mit GITHUB_TOKEN: Kommentar schreiben und als erledigt schließen */
 export async function issueLesen(token: string, repo: string, nummer: number) {
-  return anfrage<{ state: string; body?: string | null; pull_request?: unknown }>(token, `/repos/${repo}/issues/${nummer}`);
+  return anfrage<{ state: string; body?: string | null; pull_request?: { merged_at: string | null } }>(token, `/repos/${repo}/issues/${nummer}`);
+}
+
+/**
+ * Beschreibung eines gemergten Pull Requests, wie sie beim Merge war. GitHub nennt die Bearbeitungen von der neuesten
+ * an, die erste Fassung eingeschlossen, und `diff` ist trotz des Namens der ganze Text; ohne Bearbeitung gibt es keine.
+ * `last: 100` sind die ältesten: So verdrängt keine Bearbeitung nach dem Merge die davor.
+ */
+export async function beschreibungBeimMerge(token: string, repo: string, nummer: number): Promise<string> {
+  const [owner, name] = repo.split("/");
+  const daten = await graphql<{
+    repository: { pullRequest: { body: string; mergedAt: string; userContentEdits: { nodes: { editedAt: string; diff: string | null }[] } } };
+  }>(
+    token,
+    `query($owner: String!, $name: String!, $number: Int!) {
+      repository(owner: $owner, name: $name) { pullRequest(number: $number) {
+        body mergedAt userContentEdits(last: 100) { nodes { editedAt diff } } } } }`,
+    { owner, name, number: nummer },
+  );
+  const { body, mergedAt, userContentEdits } = daten.repository.pullRequest;
+  if (userContentEdits.nodes.length === 0) return body;
+  return userContentEdits.nodes.find((fassung) => new Date(fassung.editedAt) <= new Date(mergedAt))?.diff ?? "";
 }
 
 export async function kommentieren(token: string, repo: string, nummer: number, text: string): Promise<void> {
