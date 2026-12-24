@@ -133,6 +133,30 @@ describe("Release", () => {
     expect(vorigeFertigeVersion(["v0.7.0"], "v0.7.0")).toBeNull();
   });
 
+  it("zählt ab der letzten veröffentlichten Version: Tag ohne Release, Entwurf und Prerelease zählen nicht", () => {
+    const tags = ["v0.1.31", "v0.1.32", "v0.1.33", "v0.1.34", "v0.1.35-rc.1", "v0.1.35", "v0.1.36"];
+    const releases = [
+      { tag_name: "v0.1.36", draft: false, prerelease: false },
+      { tag_name: "v0.1.35-rc.1", draft: false, prerelease: false },
+      { tag_name: "v0.1.34", draft: true, prerelease: false },
+      { tag_name: "v0.1.33", draft: false, prerelease: true },
+      { tag_name: "v0.1.31", draft: false, prerelease: false },
+      { tag_name: "v0.1.32", draft: false, prerelease: false },
+    ];
+    expect(vorigeFertigeVersion(tags, "v0.1.35", releases)).toBe("v0.1.32");
+  });
+
+  it("zählt ab dem vorigen Tag, wenn davor nichts veröffentlicht ist", () => {
+    const releases = [{ tag_name: "v0.7.0", draft: false, prerelease: false }];
+    expect(vorigeFertigeVersion(["v0.6.5", "v0.6.6", "v0.7.0"], "v0.7.0", releases)).toBe("v0.6.6");
+    expect(vorigeFertigeVersion(["v0.6.5", "v0.6.6", "v0.7.0"], "v0.7.0", [])).toBe("v0.6.6");
+  });
+
+  it("überspringt ein Release, dessen Tag es nicht mehr gibt", () => {
+    const releases = ["v0.6.4", "v0.6.6"].map((tag_name) => ({ tag_name, draft: false, prerelease: false }));
+    expect(vorigeFertigeVersion(["v0.6.4", "v0.6.5", "v0.7.0"], "v0.7.0", releases)).toBe("v0.6.4");
+  });
+
   it("fällt bei --probe ohne vorhandenen Tag auf origin/main oder HEAD zurück", () => {
     expect(releaseEnde("v0.7.0", ["v0.6.6", "v0.7.0"], true, ["origin/main"])).toBe("v0.7.0");
     expect(releaseEnde("v0.7.0", ["v0.6.6"], true, ["origin/main"])).toBe("origin/main");
@@ -170,6 +194,17 @@ describe("Release", () => {
     const commits = ["Bank: Teil 1 (#1500)\n\nRefs #1417"];
     const beschreibungen = new Map([[1500, "Umgesetzt #1417, #999"]]);
     expect(zuSchliessen(commits, beschreibungen)).toEqual(new Map([[1417, [1500]]]));
+  });
+
+  it("nimmt Umgesetzt aus der Beschreibung, wenn der Commit gar kein Issue nennt", () => {
+    // wie abgeholt#137: Squash-Commit ohne die Beschreibung, #128 steht nur im Titel
+    const commits = ["Repo: Playwright-Mitschnitte ignorieren (#128) (#137)\n\nDer Ordner wird nicht mehr committet."];
+    expect(zuSchliessen(commits, new Map([[137, "Umgesetzt #128\n\nRefs #131"]]))).toEqual(new Map([[128, [137]]]));
+  });
+
+  it("schließt kein später ergänztes Issue, wenn der Commit schon eines mit Umgesetzt nennt", () => {
+    const commits = ["Bank: Umsätze (#1501)\n\nUmgesetzt #1418"];
+    expect(zuSchliessen(commits, new Map([[1501, "Umgesetzt #1418, #999"]]))).toEqual(new Map([[1418, [1501]]]));
   });
 
   it("liest die Nummer des Pull Requests aus der ersten Zeile", () => {
