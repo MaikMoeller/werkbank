@@ -19,7 +19,7 @@ git log --oneline <letzter-tag>..origin/main
 
 Hat das Projekt ein Skript für die Vorschau (Skill `checks` oder AGENTS.md nennen es), nennt es dasselbe samt Vorschlag für die Art, den Issues, die eine fertige Version schließt, und den Hinweisen für das Release.
 
-Die Squash-Commits auf `main` sind die PR-Beschreibungen; ihre erste Zeile ist der Titel mit `(#PR)`.
+Die Squash-Commits auf `main` sind in der Regel die PR-Beschreibungen (Einstellung des Repositorys); ihre erste Zeile ist der Titel mit `(#PR)`.
 
 ## 2. Art vorschlagen
 
@@ -40,9 +40,9 @@ Ob heikle Pfade berührt sind: `git diff --name-only <letzter-tag>..origin/main`
 - **Zwischen RC und fertiger Version nur Fixes:** `git log --oneline <rc-tag>..origin/main` darf keine neuen Funktionen enthalten; sonst erst ein weiterer RC.
 - **Was geschlossen wird:** Eine fertige Version schließt jedes Issue, das seit der vorigen veröffentlichten fertigen Version mit `Umgesetzt #…` gemergt wurde; ein gescheitertes Release dazwischen zählt nicht. Die Liste zeigt, mit der Werkbank flach geklont (`git clone --depth 1 https://github.com/Speicherstadt/werkbank ../werkbank && (cd ../werkbank && bun install)`, falls schon vorhanden `git -C ../werkbank pull` oder in `/tmp/werkbank`), im Projekt `GITHUB_REPOSITORY=<owner>/<repo> GITHUB_TOKEN=<token> bun <werkbank>/werkzeug/board/release.ts vX.Y.Z --probe` (existiert der Tag noch nicht, prüft `--probe` gegen `origin/main` bzw. `HEAD`), sonst die Suche nach `Umgesetzt #` in `git log <vorige-veröffentlichte-version>..origin/main` (findet nicht, was nur in der Beschreibung eines Pull Requests steht).
 - **Karten in „Im nächsten Release“, deren PR nur `Refs` hat:** Die schließt das Release nicht. Dem Maintainer melden; er schließt sie danach von Hand (Skill `board-pflegen`).
-- **Offene Teile:** Karten in „In Arbeit“, deren Pull Requests seit der vorigen fertigen Version alle nur mit `Refs` gemergt sind und für die kein offener Pull Request mehr da ist. Als Liste dem Maintainer vorlegen, bevor er das Release freigibt: Was fertig ist, bekommt im letzten Pull Request `Umgesetzt` (zählt auch nach dem Merge) oder wird nach dem Release geschlossen (Skill `board-pflegen`, „offene Teile“).
+- **Offene Teile:** Karten in „In Arbeit“, deren Pull Requests seit der vorigen veröffentlichten fertigen Version alle nur mit `Refs` gemergt sind und für die kein offener Pull Request mehr da ist. Als Liste dem Maintainer vorlegen, bevor er das Release freigibt: Was fertig ist, bekommt im letzten Pull Request `Umgesetzt` (zählt nach dem Merge nur, wenn der Squash-Commit das Issue mit `Refs` nennt) oder wird nach dem Release geschlossen (Skill `board-pflegen`, „offene Teile“).
 - **Offene Pull Requests**, die mit hinein sollen: beim Maintainer nachfragen.
-- **Hinweise für das Release:** die Abschnitte `## Für das Release` aus den Squash-Commits, beim RC seit dem letzten Tag, bei einer fertigen Version seit der vorigen fertigen Version, je Pull Request unter seinem Titel. Was nur für Entwickler gilt, streichen; Zeilenumbrüche mitten im Satz zusammenziehen.
+- **Hinweise für das Release:** die Abschnitte `## Für das Release` aus den Squash-Commits, sonst aus den Beschreibungen der Pull Requests, beim RC seit dem letzten Tag, bei einer fertigen Version seit der vorigen veröffentlichten fertigen Version, je Pull Request unter seinem Titel. Was nur für Entwickler gilt, streichen; Zeilenumbrüche mitten im Satz zusammenziehen.
 
 ## 4. Vorschlag an den Maintainer
 

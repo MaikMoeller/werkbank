@@ -131,20 +131,25 @@ export function ohneVerweis(nachricht: string): boolean {
  * Issues, die ein Release schließt, mit den Pull Requests, die sie umgesetzt haben. Die Nachricht eines
  * Squash-Commits auf main ist in der Regel die PR-Beschreibung, ihre erste Zeile endet mit „(#PR)“.
  *
- * `beschreibungen` sind die Beschreibungen dieser Pull Requests. Ihr `Umgesetzt #…` zählt in zwei Fällen:
- * - Der Commit nennt das Issue mit `Refs`. Hier gilt die heutige Beschreibung: Wer `Refs` erst nach dem Merge zu
+ * Auch das `Umgesetzt #…` aus den Beschreibungen dieser Pull Requests zählt, in zwei Fällen:
+ * - Der Commit nennt das Issue mit `Refs`. Hier gilt die Beschreibung von `heute`: Wer `Refs` erst nach dem Merge zu
  *   `Umgesetzt` macht, ändert den Commit nicht mehr.
  * - Der Commit nennt gar kein Issue (`ohneVerweis`), die Beschreibung kam beim Squash also nicht hinein. Hier gilt ihre
- *   Fassung beim Merge, sonst könnte ihr Autor auch ohne Schreibrecht danach beliebige Issues schließen lassen.
+ *   Fassung `beimMerge`, sonst könnte ihr Autor auch ohne Schreibrecht danach beliebige Issues schließen lassen.
  * Ein erst nach dem Merge ergänztes Issue schließt so in keinem Fall etwas.
  */
-export function zuSchliessen(commits: string[], beschreibungen: ReadonlyMap<number, string> = new Map()): Map<number, number[]> {
+export function zuSchliessen(
+  commits: string[],
+  heute: ReadonlyMap<number, string> = new Map(),
+  beimMerge: ReadonlyMap<number, string> = new Map(),
+): Map<number, number[]> {
   const ergebnis = new Map<number, number[]>();
   for (const nachricht of commits) {
     const pr = prNummer(nachricht);
     const imCommit = verweise(nachricht);
     const alle = ohneVerweis(nachricht);
-    const ausPr = pr === null ? [] : verweise(beschreibungen.get(pr) ?? "").umgesetzt.filter((issue) => alle || imCommit.refs.includes(issue));
+    const beschreibung = pr === null ? "" : ((alle ? beimMerge : heute).get(pr) ?? "");
+    const ausPr = verweise(beschreibung).umgesetzt.filter((issue) => alle || imCommit.refs.includes(issue));
     for (const issue of new Set([...imCommit.umgesetzt, ...ausPr])) {
       const prs = ergebnis.get(issue) ?? [];
       if (pr !== null && !prs.includes(pr)) prs.push(pr);

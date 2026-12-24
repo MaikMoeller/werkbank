@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { beschreibungBeimMerge, issueLesen, kommentieren, releasesLesen, schliessen } from "./github.ts";
+import { beschreibungBeimMerge, gibtEsNicht, issueLesen, kommentieren, releasesLesen, schliessen } from "./github.ts";
 import { istFertigeVersion, kommentar, ohneVerweis, prNummer, type Release, releaseEnde, vorigeFertigeVersion, zuSchliessen } from "./regel.ts";
 
 /*
@@ -22,6 +22,17 @@ if (!tag || !istFertigeVersion(tag)) {
   process.exit(0);
 }
 
+const grund = (fehler: unknown) => (fehler instanceof Error ? fehler.message : fehler);
+
+/**
+ * Ein Fehler bei einem Pull Request oder Issue hält die übrigen nicht auf. Der Lauf endet aber rot, damit ihn jemand
+ * neu startet: Das nächste Release sieht diese Commits nicht mehr. Gibt es die Nummer nicht, änderte ein neuer Lauf nichts.
+ */
+function melden(was: string, fehler: unknown): void {
+  if (!probe && !gibtEsNicht(fehler)) process.exitCode = 1;
+  console.log(`${was} (${grund(fehler)})`);
+}
+
 // Ohne `maxBuffer` bricht execFileSync bei 1 MB ab; die Nachrichten vieler Squash-Commits sind zusammen größer
 const git = (...args: string[]) => execFileSync("git", args, { encoding: "utf8", maxBuffer: Number.POSITIVE_INFINITY });
 const tags = git("tag", "--list", "v*").split("\n").filter(Boolean);
@@ -32,7 +43,7 @@ try {
   releases = await releasesLesen(token, repo);
 } catch (fehler) {
   if (!probe) throw fehler;
-  console.log(`Releases nicht lesbar, verglichen wird ab dem vorigen Tag (${fehler instanceof Error ? fehler.message : fehler})`);
+  console.log(`Releases nicht lesbar, verglichen wird ab dem vorigen Tag (${grund(fehler)})`);
 }
 const vorher = vorigeFertigeVersion(tags, tag, releases);
 if (!vorher) {
@@ -47,22 +58,21 @@ const commits = git("log", "--format=%B%x00", `${vorher}..${ende}`)
   .map((nachricht) => nachricht.trim());
 // Beschreibung der Pull Requests: Nicht jedes `Umgesetzt` steht im Commit (zuSchliessen, dort auch, welche Fassung
 // gilt). Nur ein gemergter zählt: Die Nummer am Ende des Titels kann auch ein Issue oder ein fremder Pull Request sein.
-// Scheitert das Lesen, schließt der Lauf die übrigen Issues und endet rot, damit ihn jemand neu startet; das nächste
-// Release sieht diesen Commit nicht mehr. Bei 404 gibt es die Nummer hier nicht, ein neuer Lauf änderte nichts.
-const beschreibungen = new Map<number, string>();
+const heute = new Map<number, string>();
+const beimMerge = new Map<number, string>();
 for (const nachricht of commits) {
   const pr = prNummer(nachricht);
   if (pr === null) continue;
   try {
     const gelesen = await issueLesen(token, repo, pr);
     if (!gelesen.pull_request?.merged_at) continue;
-    beschreibungen.set(pr, ohneVerweis(nachricht) ? await beschreibungBeimMerge(token, repo, pr) : (gelesen.body ?? ""));
+    if (ohneVerweis(nachricht)) beimMerge.set(pr, await beschreibungBeimMerge(token, repo, pr));
+    else heute.set(pr, gelesen.body ?? "");
   } catch (fehler) {
-    if (!probe && !(fehler instanceof Error && fehler.cause === 404)) process.exitCode = 1;
-    console.log(`#${pr}: Beschreibung nicht lesbar, es zählt nur der Commit (${fehler instanceof Error ? fehler.message : fehler})`);
+    melden(`#${pr}: Beschreibung nicht lesbar, es zählt nur der Commit`, fehler);
   }
 }
-const liste = zuSchliessen(commits.filter(Boolean), beschreibungen);
+const liste = zuSchliessen(commits.filter(Boolean), heute, beimMerge);
 console.log(`Issues schließen: ${liste.size} umgesetzt zwischen ${vorher} und ${ende === tag ? tag : `${tag} (${ende})`}`);
 
 for (const [issue, prs] of liste) {
@@ -70,12 +80,16 @@ for (const [issue, prs] of liste) {
     console.log(`#${issue} (aus ${prs.map((pr) => `#${pr}`).join(", ") || "ohne PR-Nummer"})`);
     continue;
   }
-  const stand = await issueLesen(token, repo, issue);
-  if (stand.pull_request || stand.state !== "open") {
-    console.log(`#${issue}: ${stand.pull_request ? "ist ein Pull Request" : "schon geschlossen"}, bleibt`);
-    continue;
+  try {
+    const stand = await issueLesen(token, repo, issue);
+    if (stand.pull_request || stand.state !== "open") {
+      console.log(`#${issue}: ${stand.pull_request ? "ist ein Pull Request" : "schon geschlossen"}, bleibt`);
+      continue;
+    }
+    await kommentieren(token, repo, issue, kommentar(repo, tag, issue, prs));
+    await schliessen(token, repo, issue);
+    console.log(`#${issue}: geschlossen`);
+  } catch (fehler) {
+    melden(`#${issue}: nicht geschlossen`, fehler);
   }
-  await kommentieren(token, repo, issue, kommentar(repo, tag, issue, prs));
-  await schliessen(token, repo, issue);
-  console.log(`#${issue}: geschlossen`);
 }

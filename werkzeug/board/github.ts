@@ -139,6 +139,11 @@ export async function statusLesen(token: string, itemId: string): Promise<string
   return daten.node?.fieldValueByName?.name ?? null;
 }
 
+/** Gibt es das Issue nicht (404) oder nicht mehr (410)? Dann hilft auch ein neuer Lauf nicht */
+export function gibtEsNicht(fehler: unknown): boolean {
+  return fehler instanceof Error && (fehler.cause === 404 || fehler.cause === 410);
+}
+
 /** REST für Issues mit GITHUB_TOKEN: Kommentar schreiben und als erledigt schließen */
 export async function issueLesen(token: string, repo: string, nummer: number) {
   return anfrage<{ state: string; body?: string | null; pull_request?: { merged_at: string | null } }>(token, `/repos/${repo}/issues/${nummer}`);
@@ -147,7 +152,11 @@ export async function issueLesen(token: string, repo: string, nummer: number) {
 /**
  * Beschreibung eines gemergten Pull Requests, wie sie beim Merge war. GitHub nennt die Bearbeitungen von der neuesten
  * an, die erste Fassung eingeschlossen, und `diff` ist trotz des Namens der ganze Text; ohne Bearbeitung gibt es keine.
- * `last: 100` sind die ältesten: So verdrängt keine Bearbeitung nach dem Merge die davor.
+ *
+ * GitHub hebt höchstens 100 Fassungen auf, die erste und die 99 neuesten
+ * (https://docs.github.com/en/communities/moderating-comments-and-conversations/tracking-changes-in-a-comment). Genügend
+ * Bearbeitungen nach dem Merge verdrängen also die Fassung beim Merge, und vor ihm bleibt nur die erste. Die darf dann
+ * nicht zählen, sonst käme ein vor dem Merge entferntes `Umgesetzt` zurück. Gelöschte Fassungen haben kein `diff`.
  */
 export async function beschreibungBeimMerge(token: string, repo: string, nummer: number): Promise<string> {
   const [owner, name] = repo.split("/");
@@ -162,7 +171,10 @@ export async function beschreibungBeimMerge(token: string, repo: string, nummer:
   );
   const { body, mergedAt, userContentEdits } = daten.repository.pullRequest;
   if (userContentEdits.nodes.length === 0) return body;
-  return userContentEdits.nodes.find((fassung) => new Date(fassung.editedAt) <= new Date(mergedAt))?.diff ?? "";
+  const stelle = userContentEdits.nodes.findIndex((fassung) => new Date(fassung.editedAt) <= new Date(mergedAt));
+  const text = userContentEdits.nodes[stelle]?.diff;
+  if (stelle === 99 || typeof text !== "string") throw new Error("Fassung beim Merge fehlt im Verlauf, bitte von Hand prüfen");
+  return text;
 }
 
 export async function kommentieren(token: string, repo: string, nummer: number, text: string): Promise<void> {
