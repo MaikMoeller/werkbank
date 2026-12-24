@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { entschaerfen } from "./kommentar.ts";
 import { HABEN } from "../testkonfiguration.ts";
 import {
   checkBody,
@@ -247,6 +248,18 @@ describe("reviewHint", () => {
     expect(report.message).not.toContain("`tdd-review`");
   });
 
+  it("nennt design-pruefen nur, wenn Dateien der Oberfläche geändert sind", () => {
+    for (const file of ["apps/web/src/routes/bank.tsx", "apps/web/src/styles.css"]) expect(reviewHint(fremd, [file])[0].message).toContain("`design-pruefen`");
+    for (const file of ["apps/web/src/server/modules/bank/index.ts", "apps/web/src/components/Feld.test.tsx", "docs/bank.md"])
+      expect(reviewHint(fremd, [file])[0].message).not.toContain("`design-pruefen`");
+  });
+
+  it("passt mit allen Prüfungen ungekürzt in den Kommentar und lässt „nicht nötig“ zu", () => {
+    const { message } = reviewHint(fremd, ["apps/web/src/routes/bank.tsx", "docs/bank.md"])[0];
+    expect(entschaerfen(message)).toBe(message);
+    expect(message).toContain("nicht nötig, weil");
+  });
+
   it.each(["OWNER", "MEMBER", "COLLABORATOR"])("schweigt bei %s", (author_association) => {
     expect(reviewHint({ ...fremd, author_association }, ["docs/bank.md"])).toEqual([]);
   });
@@ -298,6 +311,17 @@ describe("sicherheitHint", () => {
     ]) {
       expect(sicherheitHint(mensch, [file], [], HABEN).map((r) => r.message)).toEqual([expect.stringContaining("`sicherheit-pruefen`")]);
     }
+  });
+
+  it.each([
+    ["Formular", "apps/web/src/server/functions/invoices.ts"],
+    ["API", "apps/web/src/server/modules/api/invoice-finalize.ts"],
+    ["Import", "packages/import/src/papierkram-export/map.ts"],
+  ])("nennt bei Haben Eingänge von außen: %s", (_, file) => {
+    const [report] = sicherheitHint(mensch, [file], [], HABEN);
+    expect(report.message).toContain("`sicherheit-pruefen`");
+    expect(report.message).toContain("nicht nötig, weil");
+    expect(sicherheitHint(mensch, [file.replace(".ts", ".test.ts")], [], HABEN)).toEqual([]);
   });
 
   it("nennt neue Pakete", () => {

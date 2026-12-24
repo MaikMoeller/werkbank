@@ -81,7 +81,7 @@ So kommt eine Änderung in ein Projekt:
 
 1. **Aufgabe suchen:** auf dem Board des Projekts, etwa mit dem Label `einstieg`, und im Issue `/übernehmen` kommentieren.
 2. **Bauen und einreichen:** mit Tests und Doku, Titel `Bereich: was sich ändert (#12)`, in der Beschreibung `Umgesetzt #12` oder `Refs #12`.
-3. **Prüfen:** „PR-Regeln“ und die CI des Projekts laufen bei jedem Push, das Ergebnis steht als Kommentar im Pull Request. Dazu prüfen frische Agenten mit `beitrag-pruefen` und `tdd-review`, bei Bedarf mit `sicherheit-pruefen`.
+3. **Prüfen:** „PR-Regeln“ und die CI des Projekts laufen bei jedem Push, das Ergebnis steht als Kommentar im Pull Request. Welche Prüfungen durch frische Agenten dazukommen, nennt „PR-Regeln“ nach den geänderten Dateien, auch lokal vor dem Push.
 4. **Mergen:** ein Mensch merged, nur per Squash. Die Karte wandert nach „Im nächsten Release“.
 5. **Veröffentlichen:** Mit der nächsten Version schließen sich die umgesetzten Issues mit Link auf das Release.
 
