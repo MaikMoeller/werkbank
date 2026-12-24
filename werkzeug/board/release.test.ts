@@ -62,7 +62,7 @@ describe("release.ts", () => {
     vi.spyOn(process, "exit").mockImplementation((code) => {
       throw new Error(`process.exit(${code})`);
     });
-    git("init", "--quiet");
+    git(["init", "--quiet"]);
   });
 
   afterEach(() => {
@@ -73,13 +73,13 @@ describe("release.ts", () => {
     rmSync(ordner, { recursive: true, force: true });
   });
 
-  const git = (...args: string[]) => execFileSync("git", args, { encoding: "utf8", env: process.env });
+  const git = (args: string[], input = "") => execFileSync("git", args, { encoding: "utf8", env: process.env, input });
 
   /** Leere Commits in dieser Reihenfolge; ein Eintrag, der wie eine Version aussieht, setzt einen Tag auf den letzten */
   function verlauf(...eintraege: string[]) {
     for (const eintrag of eintraege) {
-      if (/^v\d/.test(eintrag)) git("-c", "tag.gpgSign=false", "tag", eintrag);
-      else git("-c", "commit.gpgSign=false", "commit", "--quiet", "--allow-empty", "-m", eintrag);
+      if (/^v\d/.test(eintrag)) git(["-c", "tag.gpgSign=false", "tag", eintrag]);
+      else git(["-c", "commit.gpgSign=false", "commit", "--quiet", "--allow-empty", "-F", "-"], eintrag);
     }
   }
 
@@ -113,6 +113,14 @@ describe("release.ts", () => {
     const { geschlossen, ende } = await lauf({ offen: [1, 2, 3, 4], releases }, "v0.1.35");
     await ende;
     expect(geschlossen.toSorted()).toEqual([2, 3, 4]);
+  });
+
+  it("liest auch einen Verlauf mit mehr als 1 MB Nachrichten", async () => {
+    // wie haben nach v0.19.1; ohne eigene Grenze bricht execFileSync bei 1 MB ab
+    verlauf("Start", "v0.19.1", "Belege: Suche (#20)\n\nUmgesetzt #5", `Kontakte: Anrede (#21)\n\n${"Zeile\n".repeat(200_000)}\nUmgesetzt #6`, "v0.20.0");
+    const { geschlossen, ende } = await lauf({ offen: [5, 6] }, "v0.20.0");
+    await ende;
+    expect(geschlossen.toSorted()).toEqual([5, 6]);
   });
 
   it("vergleicht ohne veröffentlichtes Release weiter ab dem vorigen Tag", async () => {
