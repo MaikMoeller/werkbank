@@ -25,6 +25,11 @@ Angriffstest aus Schritt 3. Nur die Abschnitte lesen, die das Ziel berührt.
 - **Weiterleitungen:** Ziel aus der Eingabe nur, wenn es auf die eigene Seite zeigt.
 - **Abrufe auf Wunsch des Nutzers (SSRF):** Kann eine URL aus der Eingabe interne Adressen erreichen (`localhost`,
   private Netze, Metadaten-Dienste der Cloud), auch über Weiterleitung oder DNS?
+- **URL- und Host-Prüfungen:** Wird die geparste Adresse geprüft (WHATWG-`URL`), nicht der Text davor?
+  - Angriffstests mit Schreibweisen, die der Parser anders deutet als eine Textprüfung: Leerraum am Rand, Tabs auch
+    mittendrin, `\` statt `/` am Ende des Host-Teils, `＠` in voller Breite, leere Angaben vor dem `@`.
+  - Platzhalter mit mehreren Probewerten prüfen, darunter einer mit `/`; Platzhalter aus fremden Daten nie im Host.
+  - Nach einer Weiterleitung das neue Ziel erneut prüfen.
 - **Deserialisieren und Parsen:** kein `eval`, kein unsicheres Laden von YAML, Pickle oder Objekten mit Typangabe;
   XML ohne externe Entitäten; Größe und Tiefe begrenzt, wo eine riesige Eingabe den Dienst lahmlegt.
 - **Uploads:** Typ am Inhalt prüfen, nicht an Endung oder Header; nicht unter einem Pfad ablegen, den der Server
