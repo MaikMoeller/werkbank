@@ -110,27 +110,29 @@ export function hints(files: string[], commitSubjects: string[], k: Konfiguratio
  */
 const DOCS = /\.md$|^docs\/|^mkdocs\.yml$|^LICENSE$/;
 const isDocsOnly = (files: string[]) => files.length > 0 && files.every((file) => DOCS.test(file));
+/** Dateien, die das Aussehen ändern können; ob die Änderung sichtbar ist, entscheidet der Autor */
+const OBERFLAECHE = /\.(tsx|jsx|vue|svelte|astro|css|scss)$/;
 /** Wer das Projekt pflegt, prüft und mergt selbst; author_association aus dem Ereignis von GitHub */
 const MAINTAINERS = ["OWNER", "MEMBER", "COLLABORATOR"];
 
 /**
- * Erinnerung an Selbstprüfung und unabhängiges Review (docs/mitwirken.md, Beiträge annehmen) für fremde Pull
- * Requests außerhalb des Entwurfs. Fest, ohne Blick auf die Kommentare: pr-regeln.yml läuft nicht bei neuen
- * Kommentaren, ein Hinweis, der von einem Kommentar abhängt, bliebe bis zum nächsten Push stehen.
+ * Nötige Prüfungen nach den geänderten Dateien (docs/mitwirken.md) für fremde Pull Requests außerhalb des Entwurfs und
+ * beim lokalen Lauf; die Sicherheitsprüfung nennt sicherheitHint, weil sie auch für Maintainer gilt. Fest, ohne Blick
+ * auf die Kommentare: pr-regeln.yml läuft nicht bei neuen Kommentaren, ein Hinweis, der von einem Kommentar abhängt,
+ * bliebe bis zum nächsten Push stehen.
  */
 export function reviewHint(pr: { draft?: boolean; author_association?: string; user: { login: string; type?: string } }, files: string[]): Report[] {
   if (pr.draft || isBot(pr.user) || MAINTAINERS.includes(pr.author_association ?? "")) return [];
-  const hasDocs = files.some((file) => DOCS.test(file));
-  // Code und Markdown: zwei Prüfer nebeneinander (tdd-review, Schritt 0)
-  const review = isDocsOnly(files)
-    ? "`doku-pruefen` (nur Doku geändert)"
-    : hasDocs
-      ? "`tdd-review` für den Code und parallel `doku-pruefen` für die Markdown-Dateien"
-      : "`tdd-review`";
+  const pruefungen = [
+    "`beitrag-pruefen` (Selbstprüfung)",
+    ...(isDocsOnly(files) ? [] : ["`tdd-review` (Code)"]),
+    ...(files.some((file) => DOCS.test(file)) ? ["`doku-pruefen` (Markdown)"] : []),
+    ...(files.some((file) => OBERFLAECHE.test(file) && !isTest(file)) ? ["`design-pruefen` (Oberfläche, wenn sichtbar geändert)"] : []),
+  ];
   return [
     {
       level: "warning",
-      message: `Vor dem Merge: Selbstprüfung mit \`beitrag-pruefen\` als Kommentar im Pull Request, dann ein unabhängiges Review mit ${review} durch jemand anderen oder einen frischen Agenten. Die Skills liegen in .agents/skills/ (AGENTS.md nennt sie); fehlt eins davon, prüfen wir den Pull Request nicht (docs/mitwirken.md, Beiträge annehmen).`,
+      message: `Vor dem Merge nötig: ${pruefungen.join(", ")}, je durch jemand anderen oder einen frischen Agenten, das Ergebnis in einem Prüfkommentar (Skill \`beitrag\`, Schritt 6). Trifft eine nicht zu, genügt dort „nicht nötig, weil …“; fehlt eine, prüfen wir den Pull Request nicht.`,
     },
   ];
 }
@@ -182,7 +184,7 @@ export function sicherheitHint(pr: { user: { login: string; type?: string } }, f
   return [
     {
       level: "warning",
-      message: `Sicherheitsrelevant (${beispiele}): parallel zu \`tdd-review\` prüft ein frischer Agent mit \`sicherheit-pruefen\` (docs/mitwirken.md, Review).`,
+      message: `Sicherheitsrelevant (${beispiele}): zusätzlich zu \`tdd-review\` ist \`sicherheit-pruefen\` nötig; trifft das nur dem Pfad nach zu, genügt im Prüfkommentar „nicht nötig, weil …“ (docs/mitwirken.md, Review).`,
     },
   ];
 }

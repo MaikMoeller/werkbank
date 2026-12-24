@@ -53,6 +53,20 @@ Mit KI-Agenten zu arbeiten ist ausdrücklich in Ordnung, mit jedem Werkzeug. Der
 
 Die Regeln für Agenten stehen in [`AGENTS.md`](../AGENTS.md), die Schritte für wiederkehrende Aufgaben in den Skills unter `.agents/skills/`. Die meisten davon kommen aus der [Werkbank](https://github.com/Speicherstadt/werkbank) und sind in allen Projekten gleich; Änderungen daran gehören dorthin. Projektspezifische Ergänzungen zu einem solchen Skill stehen optional in `projekt.md` im selben Ordner und bleiben beim Sync erhalten.
 
+## Welche Prüfungen nötig sind { #noetige-pruefungen }
+
+| Der Pull Request ändert | Nötig |
+| --- | --- |
+| egal was | Selbstprüfung (`beitrag-pruefen`, [Beiträge annehmen](#beitraege-annehmen)) |
+| Code | TDD-Review (`tdd-review`, [Review](#review)) |
+| Markdown, `docs/`, `mkdocs.yml`, `LICENSE` | [Doku-Prüfung](#doku-pruefung) (`doku-pruefen`) |
+| Eingänge von außen, Rechte, Geheimnisse, neue Abhängigkeiten, Workflows, Container oder Pfade aus `sicherheit` in `.github/werkbank.json` | Sicherheitsprüfung (`sicherheit-pruefen`), ein Befund nur mit Angriffstest |
+| sichtbar die Oberfläche | Bilder vorher und nachher, Design-Prüfung (`design-pruefen`, Modus PR-Prüfung) |
+| fachlich Heikles | Quelle und Gegenrechnung, „OK“ des Maintainers ([Wer mergt was](#wer-mergt-was)) |
+
+- Zuerst läuft die Selbstprüfung, dann die übrigen nebeneinander, jede durch jemanden, der nicht mitgeschrieben hat, oder in einem frischen Agenten.
+- Alle Ergebnisse stehen in einem Kommentar (Vorlage im Skill `beitrag`). Trifft eine Zeile nur dem Pfad nach zu, genügt dort „nicht nötig, weil …“.
+
 ## Automatische Prüfungen der Regeln { #automatische-pruefungen }
 
 Der Workflow „PR-Regeln“ aus der Werkbank prüft jeden Pull Request, auch Entwürfe, und schreibt das Ergebnis als einen Kommentar, der sich mit jedem Push ändert. Eingestellt wird er in `.github/werkbank.json`.
@@ -68,7 +82,7 @@ Der Workflow „PR-Regeln“ aus der Werkbank prüft jeden Pull Request, auch En
 | Neue oder geänderte Absätze und Listenpunkte in `docs/*.md` über der Wortgrenze (`absatzWorte`, ab Werk aus) | Hinweis |
 | Fachlich heikle Pfade (`heikel`) oder neue bzw. geänderte Versionen benannter Pakete (`heiklePakete`, Paketnamen je `package.json`): Merge erst nach „OK“ des Maintainers | Hinweis |
 | Sicherheitsrelevante Pfade (`sicherheit`), Workflows, Container, neue Pakete: Sicherheitsprüfung parallel zum Review | Hinweis |
-| Pull Request von außen: Selbstprüfung und unabhängiges Review mitbringen | Hinweis |
+| Pull Request von außen und lokaler Lauf: die [nötigen Prüfungen](#noetige-pruefungen) nach den geänderten Dateien | Hinweis |
 | Projekt: <eigene Prüfungen in der CI> | |
 
 Vor dem Push meldet `bun <werkbank>/werkzeug/pr-regeln/pruefen.ts --titel "…" --beschreibung <datei>` dasselbe in unter einer Sekunde (Skill `beitrag`).
@@ -94,11 +108,11 @@ Bevor ein Pull Request ins [Review](#review) geht, egal von wem, beantwortet jem
 
 Fragen des Autors an den Maintainer beantwortet nur der Maintainer (oder wem er das Thema übergeben hat); ein Kommentar lobt nur, was die prüfende Person selbst geprüft hat.
 
-**Selbstprüfung:** Beitragende beantworten die vier Fragen vor „Ready for review“ selbst (Skill `beitrag-pruefen`), in einem frischen Agenten oder durch jemand anderen, und posten das Ergebnis als Kommentar. Danach bringen sie auch das unabhängige Review mit. Bei Beitragenden ohne Schreibrecht prüfen wir erst, wenn beides vorliegt und bis zu ihrem letzten Commit reicht. Fehlt es, bitten wir einmal darum; kommt binnen 14 Tagen nichts, entscheidet der Maintainer, ob wir den Pull Request selbst fertig machen oder schließen. Ausnahmen: Nachbesserungen auf unsere Befunde, eine reine Änderung an Testdaten mit unabhängigem Review und **Nachträge**. Ein Nachtrag ist, was nach dem geprüften Commit nur noch kam: `main` per Merge (auch mit gelösten Konflikten), dieselben Migrationen neu erzeugt oder ein kleiner Commit (höchstens 20 geänderte Zeilen, ohne neues Thema, ohne anderen Ansatz und ohne Änderung an Schema, Migrationen oder Ort und Form gespeicherter Daten, auch nicht als Antwort auf einen Befund der Selbstprüfung oder eines Reviews). Dann gelten beide Prüfungen weiter; den Nachtrag prüfen wir selbst, und einen Konflikt mit `main` lösen wir selbst, statt neue Prüfungen zu verlangen. Alle offenen Pull Requests nacheinander arbeitet der Skill `prs-abarbeiten` ab, auch die von Collaborators.
+**Selbstprüfung:** Beitragende beantworten die vier Fragen vor „Ready for review“ selbst (Skill `beitrag-pruefen`), in einem frischen Agenten oder durch jemand anderen, und posten das Ergebnis als Kommentar. Danach bringen sie auch die übrigen [nötigen Prüfungen](#noetige-pruefungen) mit. Bei Beitragenden ohne Schreibrecht prüfen wir erst, wenn alles vorliegt und bis zu ihrem letzten Commit reicht. Fehlt es, bitten wir einmal darum; kommt binnen 14 Tagen nichts, entscheidet der Maintainer, ob wir den Pull Request selbst fertig machen oder schließen. Ausnahmen: Nachbesserungen auf unsere Befunde, eine reine Änderung an Testdaten mit unabhängigem Review und **Nachträge**. Ein Nachtrag ist, was nach dem geprüften Commit nur noch kam: `main` per Merge (auch mit gelösten Konflikten), dieselben Migrationen neu erzeugt oder ein kleiner Commit (höchstens 20 geänderte Zeilen, ohne neues Thema, ohne anderen Ansatz und ohne Änderung an Schema, Migrationen oder Ort und Form gespeicherter Daten, auch nicht als Antwort auf einen Befund der Selbstprüfung oder eines Reviews). Dann gelten die Prüfungen weiter; den Nachtrag prüfen wir selbst, und einen Konflikt mit `main` lösen wir selbst, statt neue Prüfungen zu verlangen. Alle offenen Pull Requests nacheinander arbeitet der Skill `prs-abarbeiten` ab, auch die von Collaborators.
 
 ## Review { #review }
 
-Jeder Pull Request mit Code bekommt vor dem Merge ein unabhängiges **TDD-Review** (Skill `tdd-review`), jeder mit Markdown eine **Doku-Prüfung** (Skill `doku-pruefen`); bei beidem laufen beide nebeneinander. Berührt der Code Eingänge von außen, Rechte, Geheimnisse, neue Abhängigkeiten, Workflows oder Pfade aus `sicherheit` in `.github/werkbank.json` (fachlich heikel heißt nicht von selbst sicherheitsrelevant), prüft parallel ein weiterer Agent die **Sicherheit** (Skill `sicherheit-pruefen`); auch dort ist nur ein Angriffstest, der fehlschlägt, ein Befund. Bei sichtbaren Änderungen an der Oberfläche prüft zusätzlich Skill `design-pruefen` (Modus PR-Prüfung). Bei neuen Funktionen, geänderten Schnittstellen, Sicherheit oder Oberfläche prüft der Maintainer auch bei mitgebrachtem Review gezielt adversariell nach (`beitrag-pruefen`, Schritt 7).
+Was ein Pull Request vor dem Merge braucht, steht unter [Welche Prüfungen nötig sind](#noetige-pruefungen); fachlich heikel heißt nicht von selbst sicherheitsrelevant. Bei neuen Funktionen, geänderten Schnittstellen, Sicherheit oder Oberfläche prüft der Maintainer auch bei mitgebrachtem Review gezielt adversariell nach (`beitrag-pruefen`, Schritt 7).
 
 1. **Unabhängig:** Wer den Code geschrieben hat, reviewt ihn nicht. Ein Agent, der mitgeschrieben hat, startet einen neuen ohne diesen Verlauf.
 2. **Nur mit rotem Test:** Nur ein Test, der auf dem Stand des Pull Requests fehlschlägt, ist ein Befund (Ausnahme: Gegenprobe bei neuer oder geänderter Logik ohne Test, die bei einer Probeänderung grün bleibt). Stil und Namen sind keiner.
@@ -128,4 +142,4 @@ Für Markdown gibt es keinen roten Test: Ein Befund braucht ein Zitat und den Be
 | Release | nur nach ausdrücklichem „OK“ des Maintainers (Skill `release`) |
 | Ein Check ist auf dem Pull Request und auf `main` genauso rot (derselbe Job, derselbe Fehler) | trotzdem, wenn der Pull Request die Stelle nicht berührt und nicht fachlich heikel ist; der Merge-Kommentar verlinkt den roten Lauf auf `main` |
 | Reparatur eines roten `main` | direkt auf `main`, vom Maintainer oder auf seine Anweisung: nur was den Check wieder grün macht, kein Test abgeschwächt |
-| Rote CI durch den Pull Request, Code ohne TDD-Review, Markdown ohne Doku-Prüfung, sicherheitsrelevanter Code ohne Sicherheitsprüfung | nicht |
+| Rote CI durch den Pull Request, eine [nötige Prüfung](#noetige-pruefungen) fehlt | nicht |

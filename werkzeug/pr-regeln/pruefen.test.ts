@@ -61,8 +61,56 @@ describe("pruefen.ts lokal", () => {
     expect(ausgabe).not.toContain("::");
   });
 
-  it("erinnert lokal nicht an Selbstprüfung und Review", () => {
-    expect(pruefen("--basis", "main", "--titel", "Kern: neue Konstante").ausgabe).not.toContain("beitrag-pruefen");
+  it("nennt die nötigen Prüfungen schon vor dem Push, nicht als Hinweis zum Beheben", () => {
+    const { ausgabe } = pruefen("--basis", "main", "--titel", "Kern: neue Konstante");
+    expect(ausgabe).toMatch(/^Vor dem Merge nötig: `beitrag-pruefen`.*`tdd-review`/m);
+    expect(ausgabe).not.toMatch(/^Hinweis: Vor dem Merge/m);
+    expect(ausgabe).not.toContain("sicherheit-pruefen");
+  });
+
+  it("nennt sicherheit-pruefen dort mit, nicht als Hinweis zum Beheben", () => {
+    git("checkout", "-qb", "eingang");
+    datei("apps/web/src/server/functions/neu.ts", "export const neu = 1;\n");
+    git("add", ".");
+    git("commit", "-qm", "feat: Eingang");
+    const { ausgabe } = pruefen("--basis", "main", "--titel", "Kern: neuer Eingang");
+    git("checkout", "-q", "thema");
+    expect(ausgabe).toMatch(/^Sicherheitsrelevant \(apps\/web\/src\/server\/functions\/neu\.ts\).*`sicherheit-pruefen`/m);
+    expect(ausgabe).not.toMatch(/^Hinweis: Sicherheitsrelevant/m);
+  });
+});
+
+describe("pruefen.ts im Workflow", () => {
+  const lauf = (pr: { draft: boolean; author_association: string }) => {
+    git("checkout", "-qB", "workflow", "main");
+    datei("apps/web/src/server/functions/neu.ts", "export const neu = 1;\n");
+    git("add", "apps");
+    git("commit", "-qm", "feat: Eingang");
+    const sha = (stand: string) => execFileSync("git", ["rev-parse", stand], { cwd: repo, encoding: "utf8" }).trim();
+    const ereignis = join(repo, ".git", "ereignis.json");
+    writeFileSync(
+      ereignis,
+      JSON.stringify({
+        pull_request: { number: 1, title: "Kern: Eingang", body: "", user: { login: "fremd" }, base: { sha: sha("main") }, head: { sha: sha("HEAD") }, ...pr },
+      }),
+    );
+    git("checkout", "-q", "thema");
+    return spawnSync("bun", [SKRIPT], { cwd: repo, encoding: "utf8", env: { ...process.env, GITHUB_EVENT_PATH: ereignis, PR_REGELN_ERGEBNIS: "" } }).stdout;
+  };
+
+  it("nennt von außen die nötigen Prüfungen und die Sicherheitsprüfung", () => {
+    const ausgabe = lauf({ draft: false, author_association: "CONTRIBUTOR" });
+    expect(ausgabe).toContain("::warning title=PR-Regeln::Vor dem Merge nötig");
+    expect(ausgabe).toContain("::warning title=PR-Regeln::Sicherheitsrelevant");
+  });
+
+  it.each([
+    { draft: true, author_association: "CONTRIBUTOR" },
+    { draft: false, author_association: "COLLABORATOR" },
+  ])("nennt bei Entwurf oder Schreibrecht nur die Sicherheitsprüfung: %o", (pr) => {
+    const ausgabe = lauf(pr);
+    expect(ausgabe).not.toContain("Vor dem Merge nötig");
+    expect(ausgabe).toContain("::warning title=PR-Regeln::Sicherheitsrelevant");
   });
 });
 
