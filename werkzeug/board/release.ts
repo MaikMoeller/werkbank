@@ -1,12 +1,12 @@
 import { execFileSync } from "node:child_process";
-import { issueLesen, kommentieren, schliessen } from "./github.ts";
-import { istFertigeVersion, kommentar, prNummer, releaseEnde, verweise, vorigeFertigeVersion, zuSchliessen } from "./regel.ts";
+import { issueLesen, kommentieren, releasesLesen, schliessen } from "./github.ts";
+import { istFertigeVersion, kommentar, prNummer, type Release, releaseEnde, vorigeFertigeVersion, zuSchliessen } from "./regel.ts";
 
 /*
- * Schließt beim Release einer fertigen Version alle Issues, die seit der vorigen fertigen Version mit
- * `Umgesetzt #…` gemergt wurden, mit einem Kommentar (wiederverwendbarer Workflow issues-schliessen.yml). Zählt auch ein `Refs`,
- * das erst nach dem Merge in der Beschreibung zu `Umgesetzt` wurde. Ein Release Candidate
- * schließt nichts. Das Board schiebt geschlossene Karten selbst nach „Erledigt“.
+ * Schließt beim Release einer fertigen Version alle Issues, die seit der vorigen veröffentlichten fertigen Version
+ * mit `Umgesetzt #…` gemergt wurden, mit einem Kommentar (wiederverwendbarer Workflow issues-schliessen.yml). Zählt
+ * auch, was nur in der Beschreibung des Pull Requests steht (zuSchliessen). Ein Release Candidate schließt nichts.
+ * Das Board schiebt geschlossene Karten selbst nach „Erledigt“.
  *
  *   bun werkzeug/board/release.ts v0.7.0            schließt (GITHUB_TOKEN mit issues: write)
  *   bun werkzeug/board/release.ts v0.7.0 --probe    zeigt nur, was geschlossen würde (auch vor dem Tag gegen origin/main/HEAD)
@@ -24,7 +24,16 @@ if (!tag || !istFertigeVersion(tag)) {
 
 const git = (...args: string[]) => execFileSync("git", args, { encoding: "utf8" });
 const tags = git("tag", "--list", "v*").split("\n").filter(Boolean);
-const vorher = vorigeFertigeVersion(tags, tag);
+// Ohne die Releases bliebe ein gescheitertes dazwischen unbemerkt, und seine Issues blieben für immer offen. Darum
+// bricht der Lauf ab, bevor er etwas schließt, und lässt sich neu starten. `--probe` ändert nichts und läuft weiter.
+let releases: Release[] = [];
+try {
+  releases = await releasesLesen(token, repo);
+} catch (fehler) {
+  if (!probe) throw fehler;
+  console.log(`Releases nicht lesbar, verglichen wird ab dem vorigen Tag (${fehler instanceof Error ? fehler.message : fehler})`);
+}
+const vorher = vorigeFertigeVersion(tags, tag, releases);
 if (!vorher) {
   console.log(`Issues schließen: keine fertige Version vor ${tag}, nichts zu tun`);
   process.exit(0);
@@ -35,14 +44,15 @@ const ende = releaseEnde(tag, tags, probe, refs);
 const commits = git("log", "--format=%B%x00", `${vorher}..${ende}`)
   .split("\0")
   .map((nachricht) => nachricht.trim());
-// Heutige Beschreibung der Pull Requests, deren Commit nur `Refs` hat: ein nach dem Merge gesetztes `Umgesetzt`
-// steht nicht im Commit (zuSchliessen). Scheitert das Lesen, zählt wie bisher nur der Commit.
+// Heutige Beschreibung der Pull Requests: Nicht jedes `Umgesetzt` steht im Commit (zuSchliessen). Scheitert das
+// Lesen, zählt nur der Commit. Endet der Titel auf die Nummer eines Issues statt eines Pull Requests, zählt dessen Text nicht.
 const beschreibungen = new Map<number, string>();
 for (const nachricht of commits) {
   const pr = prNummer(nachricht);
-  if (pr === null || verweise(nachricht).refs.length === 0) continue;
+  if (pr === null) continue;
   try {
-    beschreibungen.set(pr, (await issueLesen(token, repo, pr)).body ?? "");
+    const gelesen = await issueLesen(token, repo, pr);
+    if (gelesen.pull_request) beschreibungen.set(pr, gelesen.body ?? "");
   } catch (fehler) {
     console.log(`#${pr}: Beschreibung nicht lesbar, es zählt nur der Commit (${fehler instanceof Error ? fehler.message : fehler})`);
   }

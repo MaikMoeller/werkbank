@@ -1,6 +1,6 @@
-# Wiederverwendbar: schließt beim Release einer fertigen Version alle Issues, die seit der vorigen fertigen Version
-# mit `Umgesetzt #…` gemergt wurden, mit einem Kommentar (werkzeug/board/release.ts). Ein Release Candidate
-# (v1.2.0-rc.1) schließt nichts. Aufruf aus dem Release-Workflow des Projekts, siehe vorlagen/workflows/release-issues.yml.
+# Wiederverwendbar: schließt beim Release einer fertigen Version alle Issues, die seit der vorigen veröffentlichten
+# fertigen Version mit `Umgesetzt #…` gemergt wurden, mit einem Kommentar (werkzeug/board/release.ts). Ein Release
+# Candidate (v1.2.0-rc.1) schließt nichts. Aufruf aus dem Release-Workflow des Projekts, siehe vorlagen/workflows/release-issues.yml.
 name: Issues schließen
 
 on:

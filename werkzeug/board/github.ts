@@ -1,4 +1,4 @@
-import type { Status } from "./regel.ts";
+import type { Release, Status } from "./regel.ts";
 
 /*
  * Zugriff auf GitHub für das Board: GraphQL für das Project (Token PROJECT_TOKEN, klassisches Token mit Scope
@@ -151,6 +151,11 @@ export async function schliessen(token: string, repo: string, nummer: number): P
     method: "PATCH",
     body: JSON.stringify({ state: "closed", state_reason: "completed" }),
   });
+}
+
+/** Alle Releases; Entwürfe nennt GitHub nur mit Schreibrecht */
+export async function releasesLesen(token: string, repo: string): Promise<Release[]> {
+  return alleSeiten<Release>(token, `/repos/${repo}/releases?per_page=100`);
 }
 
 /* Übernehmen und Freigeben (befehl.ts, erinnerung.ts), REST mit GITHUB_TOKEN */
