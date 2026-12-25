@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { beschreibungBeimMerge, gibtEsNicht, issueLesen, kommentieren, releasesLesen, schliessen } from "./github.ts";
-import { istFertigeVersion, kommentar, ohneVerweis, prNummer, type Release, releaseEnde, vorigeFertigeVersion, zuSchliessen } from "./regel.ts";
+import { istFertigeVersion, kommentar, prNummer, type Release, releaseEnde, verweise, vorigeFertigeVersion, zuSchliessen } from "./regel.ts";
 
 /*
  * Schließt beim Release einer fertigen Version alle Issues, die seit der vorigen veröffentlichten fertigen Version
@@ -62,11 +62,13 @@ const heute = new Map<number, string>();
 const beimMerge = new Map<number, string>();
 for (const nachricht of commits) {
   const pr = prNummer(nachricht);
-  if (pr === null) continue;
+  const { refs, umgesetzt } = verweise(nachricht);
+  // Nennt der Commit nur `Umgesetzt`, trägt die Beschreibung nichts mehr bei
+  if (pr === null || (refs.length === 0 && umgesetzt.length > 0)) continue;
   try {
     const gelesen = await issueLesen(token, repo, pr);
     if (!gelesen.pull_request?.merged_at) continue;
-    if (ohneVerweis(nachricht)) beimMerge.set(pr, await beschreibungBeimMerge(token, repo, pr));
+    if (refs.length === 0) beimMerge.set(pr, await beschreibungBeimMerge(token, repo, pr));
     else heute.set(pr, gelesen.body ?? "");
   } catch (fehler) {
     melden(`#${pr}: Beschreibung nicht lesbar, es zählt nur der Commit`, fehler);

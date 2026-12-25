@@ -121,12 +121,6 @@ export function prNummer(nachricht: string): number | null {
   return pr ? Number(pr) : null;
 }
 
-/** Nennt der Commit gar kein Issue mit `Refs` oder `Umgesetzt`? */
-export function ohneVerweis(nachricht: string): boolean {
-  const { refs, umgesetzt } = verweise(nachricht);
-  return refs.length === 0 && umgesetzt.length === 0;
-}
-
 /**
  * Issues, die ein Release schließt, mit den Pull Requests, die sie umgesetzt haben. Die Nachricht eines
  * Squash-Commits auf main ist in der Regel die PR-Beschreibung, ihre erste Zeile endet mit „(#PR)“.
@@ -134,8 +128,9 @@ export function ohneVerweis(nachricht: string): boolean {
  * Auch das `Umgesetzt #…` aus den Beschreibungen dieser Pull Requests zählt, in zwei Fällen:
  * - Der Commit nennt das Issue mit `Refs`. Hier gilt die Beschreibung von `heute`: Wer `Refs` erst nach dem Merge zu
  *   `Umgesetzt` macht, ändert den Commit nicht mehr.
- * - Der Commit nennt gar kein Issue (`ohneVerweis`), die Beschreibung kam beim Squash also nicht hinein. Hier gilt ihre
- *   Fassung `beimMerge`, sonst könnte ihr Autor auch ohne Schreibrecht danach beliebige Issues schließen lassen.
+ * - Der Commit nennt gar kein Issue mit `Refs` oder `Umgesetzt`, die Beschreibung kam beim Squash also nicht hinein.
+ *   Hier gilt ihre Fassung `beimMerge`, sonst könnte ihr Autor auch ohne Schreibrecht danach beliebige Issues
+ *   schließen lassen.
  * Ein erst nach dem Merge ergänztes Issue schließt so in keinem Fall etwas.
  */
 export function zuSchliessen(
@@ -147,7 +142,7 @@ export function zuSchliessen(
   for (const nachricht of commits) {
     const pr = prNummer(nachricht);
     const imCommit = verweise(nachricht);
-    const alle = ohneVerweis(nachricht);
+    const alle = imCommit.refs.length === 0 && imCommit.umgesetzt.length === 0;
     const beschreibung = pr === null ? "" : ((alle ? beimMerge : heute).get(pr) ?? "");
     const ausPr = verweise(beschreibung).umgesetzt.filter((issue) => alle || imCommit.refs.includes(issue));
     for (const issue of new Set([...imCommit.umgesetzt, ...ausPr])) {
