@@ -208,7 +208,8 @@ describe("Release", () => {
 
   it("schließt kein später ergänztes Issue, wenn der Commit schon eines mit Umgesetzt nennt", () => {
     const commits = ["Bank: Umsätze (#1501)\n\nUmgesetzt #1418"];
-    expect(zuSchliessen(commits, new Map([[1501, "Umgesetzt #1418, #999"]]))).toEqual(new Map([[1418, [1501]]]));
+    const beschreibung = new Map([[1501, "Umgesetzt #1418, #999"]]);
+    expect(zuSchliessen(commits, beschreibung, beschreibung)).toEqual(new Map([[1418, [1501]]]));
   });
 
   it("liest die Nummer des Pull Requests aus der ersten Zeile", () => {

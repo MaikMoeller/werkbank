@@ -89,6 +89,7 @@ describe("release.ts", () => {
     vi.spyOn(process, "exit").mockImplementation((code) => {
       throw new Error(`process.exit(${code})`);
     });
+    process.exitCode = 0;
     git(["init", "--quiet"]);
   });
 
@@ -316,6 +317,15 @@ describe("release.ts", () => {
     expect(geschlossen).toEqual([6]);
     expect(process.exitCode).toBe(1);
     expect(ausgabe()).toContain("#137: Beschreibung nicht lesbar");
+  });
+
+  it("bleibt grün, wenn eine Beschreibung nicht lesbar ist, die nichts beitragen kann", async () => {
+    // Der Commit nennt `Umgesetzt` und kein `Refs`: Aus der Beschreibung zählt dann nichts
+    verlauf("Start", "v0.2.0", "Export: PDF (#138)\n\nUmgesetzt #6", "v0.3.0");
+    const { geschlossen, ende } = await lauf({ offen: [6], prs: { 138: "nicht lesbar" } }, "v0.3.0");
+    await ende;
+    expect(geschlossen).toEqual([6]);
+    expect(process.exitCode).toBe(0);
   });
 
   it("bleibt grün, wenn es die Nummer im Repository nicht gibt oder nur die Probe läuft", async () => {
