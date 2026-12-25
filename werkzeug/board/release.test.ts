@@ -319,6 +319,13 @@ describe("release.ts", () => {
     expect(ausgabe()).toContain("#137: Beschreibung nicht lesbar");
   });
 
+  it("liest die Beschreibung auch, wenn der Commit neben Umgesetzt ein Refs nennt", async () => {
+    verlauf("Start", "v0.2.0", "Belege: Mails (#302)\n\nUmgesetzt #6\nRefs #5", "v0.3.0");
+    const { geschlossen, ende } = await lauf({ offen: [5, 6, 7], prs: { 302: "Umgesetzt #5, #6, #7" } }, "v0.3.0");
+    await ende;
+    expect(geschlossen.toSorted()).toEqual([5, 6]);
+  });
+
   it("bleibt grün, wenn eine Beschreibung nicht lesbar ist, die nichts beitragen kann", async () => {
     // Der Commit nennt `Umgesetzt` und kein `Refs`: Aus der Beschreibung zählt dann nichts
     verlauf("Start", "v0.2.0", "Export: PDF (#138)\n\nUmgesetzt #6", "v0.3.0");
