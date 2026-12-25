@@ -272,6 +272,20 @@ describe("release.ts", () => {
     expect(process.exitCode).toBe(1);
   });
 
+  it("schließt nur, was der Commit mit Umgesetzt nennt, auch wenn die Beschreibung beim Merge mehr nannte", async () => {
+    verlauf("Start", "v0.2.0", "Export: PDF (#138)\n\nUmgesetzt #6", "v0.3.0");
+    const { geschlossen, ende } = await lauf({ offen: [6, 7], prs: { 138: "Umgesetzt #6, #7" } }, "v0.3.0");
+    await ende;
+    expect(geschlossen).toEqual([6]);
+  });
+
+  it("lässt schon geschlossene Issues in Ruhe, etwa bei einem neuen Lauf nach einem roten", async () => {
+    verlauf("Start", "v0.2.0", "Export: PDF (#138)\n\nUmgesetzt #6", "Export: CSV (#139)\n\nUmgesetzt #7", "v0.3.0");
+    const { geschlossen, ende } = await lauf({ offen: [7], prs: { 138: "Umgesetzt #6", 139: "Umgesetzt #7" } }, "v0.3.0");
+    await ende;
+    expect(geschlossen).toEqual([7]);
+  });
+
   it("zählt ein nach dem Merge aus Refs gemachtes Umgesetzt weiter", async () => {
     verlauf("Start", "v0.2.0", "Belege: Mails (#302)\n\nRefs #5", "v0.3.0");
     const pr = {
